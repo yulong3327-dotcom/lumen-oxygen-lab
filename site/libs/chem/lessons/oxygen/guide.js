@@ -77,7 +77,7 @@
 
   const tubeMouth = tube => tube.getPutMedicinePoint();
   const cottonIn = (tube, cotton) => cotton?.currentContainer === tube || cotton?.parent === tube || tube.addCotton;
-  const drugIn = tube => (tube.medicineData?.solidAry?.KMnO4?.getMol?.() ?? 0) > 0;
+  const drugAmount = tube => tube.medicineData?.solidAry?.KMnO4?.getMol?.() ?? 0;
   const supportOf = item => {
     for (let parent = item.parent; parent; parent = parent.parent) {
       if (parent.name === "IronClamp") return parent;
@@ -114,7 +114,11 @@
     if (tube.currentPlug === plug) {
       return drag("open-tube", "拔下试管口的胶塞", ...remove(main, plug, center(plug.bg), 42 * scale, -340 * scale));
     }
-    if (paper?.ifPlugIn && paper.hitTube === tube && drugIn(tube)) {
+    const amount = drugAmount(tube);
+    if (spoon && window.TweenMax?.isTweening(spoon)) {
+      return wait("moving-powder", "观察药匙里的药品");
+    }
+    if (paper?.ifPlugIn && paper.hitTube === tube && paper.medicineAmount === 0) {
       const mouth = tubeMouth(tube);
       const from = hitPoint(main, paper);
       const base = position(tube, 0, 265);
@@ -122,7 +126,8 @@
       return drag("remove-paper", "沿试管口抽出纸槽",
         from, offset(from, Math.cos(direction) * 550 * scale, Math.sin(direction) * 550 * scale), paper.getBounds());
     }
-    if (!drugIn(tube)) {
+    // Two native spoonfuls supply the gas needed to displace water in this virtual bottle.
+    if (amount < .03) {
       if (paper?.medicineAmount > 0) {
         if (paper.ifPlugIn) return wait("empty-paper", "观察纸槽里的药品滑进试管");
         return drag("insert-paper", "把装有高锰酸钾的纸槽送入试管口",
@@ -134,7 +139,8 @@
           ...remove(main, chemical.head, center(chemical.head), 165 * scale, -105 * scale));
       }
       if (!(spoon?.medicineAmount > 0)) {
-        return drag("take-powder", "用药匙取少量高锰酸钾",
+        const label = amount ? "再用药匙取一份高锰酸钾" : "用药匙取少量高锰酸钾";
+        return drag("take-powder", label,
           ...place(main, spoon, position(spoon), center(chemical), position(spoon, 425, 0)));
       }
       if (paper) {
@@ -169,8 +175,11 @@
       const radius = clamp.BUTTONDISTANCE;
       const pivot = clamp.clamp;
       const target = position(clamp, pivot.x + Math.sin(tilt) * radius, pivot.y - Math.cos(tilt) * radius);
-      return drag("tilt-tube", "拖动铁夹的旋转手柄，让试管口略向下倾斜",
-        ...place(main, rotate, position(rotate), target));
+      const handle = position(rotate);
+      const from = hitPoint(main, rotate, handle);
+      const size = 66 * main.viewStack.scale.x;
+      const focus = {x: handle.x - size / 2, y: handle.y - size / 2, width: size, height: size};
+      return drag("tilt-tube", "拖动铁夹的旋转手柄，让试管口略向下倾斜", from, target, focus);
     }
     dial?.hideButton();
     if (tube.currentPlug !== plug && plug) return plugCue(main, items);

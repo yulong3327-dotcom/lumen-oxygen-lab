@@ -58,9 +58,27 @@
     if (!Array.isArray(data.children)) throw new Error("NB 场景内容不完整");
 
     const { main, commands } = engine;
-    main.execute(commands.RESTORE_DATA, {...data, chemBackGroundColor: workbenchColor});
-    await waitFor(() => !main.isRestoring, "NB 器材恢复超时");
-    if (load !== nextLoad) throw new Error("NB 实验台已重新载入");
+    const hasReagentBottle = data.children.some(item => item.name === "id_92");
+    const hasSpoon = data.children.some(item => item.name === "LabSpoon");
+    await waitFor(() => !main.isRestoring &&
+      (!hasReagentBottle || main.medicineManager?.getMedicineData?.("KMnO4")), "NB 器材初始化超时");
+
+    async function restore() {
+      if (load !== nextLoad) throw new Error("NB 实验台已重新载入");
+      main.execute(commands.RESTORE_DATA, {...data, chemBackGroundColor: workbenchColor});
+      await waitFor(() => !main.isRestoring, "NB 器材恢复超时");
+      if (load !== nextLoad) throw new Error("NB 实验台已重新载入");
+      const equipment = main.viewStack.eqChildren;
+      const bottleLoaded = !hasReagentBottle || equipment.some(item =>
+        (item.name === "BaseSolidBrownMedicine" || item.name === "id_92") &&
+        item.medicineData?.solidAry?.KMnO4?.getMol?.() > 0);
+      const spoonLoaded = !hasSpoon || equipment.some(item =>
+        item.name === "LabSpoon" && item.setJSONCompleted && item.dragArea?.interactive);
+      return bottleLoaded && spoonLoaded;
+    }
+
+    // NB can finish its first restore before the reagent bottle is available.
+    if (!(await restore()) && !(await restore())) throw new Error("NB 药品或药匙恢复失败");
 
     if (scene === "test") {
       const stick = main.viewStack.eqChildren.find(item => item.name === "WoodenStick");
