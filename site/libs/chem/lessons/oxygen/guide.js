@@ -3,7 +3,7 @@
 (() => {
   const zone = document.querySelector("#lumen-canvas-zone");
   const canvas = () => document.querySelector("canvas");
-  const {heatingPoints, flameBelow} = window.LumenNB;
+  const {heatingPoints, flameBelow, flameGap, liftOf} = window.LumenNB;
   const position = (item, x = 0, y = 0) => item?.toGlobal?.({x, y});
   const center = (item, x = .5, y = .5) => {
     const bounds = item?.getBounds?.();
@@ -44,6 +44,7 @@
     const find = (...names) => objects.find(item => names.includes(item.name));
     return {
       burner: find("AlcoholBurner"),
+      platform: find("ElevatorPlatform"),
       tube: find("BigTestTube", "SmallTestTube"),
       flume: find("Flume"),
       outlet: find("GasTailGlassCatheter", "GasTailGlassCatheter120"),
@@ -136,14 +137,14 @@
       const from = hitPoint(main, paper);
       const base = position(tube, 0, 265);
       const direction = Math.atan2(mouth.y - base.y, mouth.x - base.x);
-      return drag("remove-paper", "沿试管口抽出纸槽",
+      return drag("remove-paper", "握住露在外面的纸槽，沿试管口抽出",
         from, offset(from, Math.cos(direction) * 550 * scale, Math.sin(direction) * 550 * scale), paper.getBounds());
     }
     if (!(amount > 0)) {
       if (paper?.medicineAmount > 0) {
         if (paper.ifPlugIn) return wait("empty-paper", "观察纸槽里的药品滑进试管");
-        return drag("insert-paper", "把装有高锰酸钾的纸槽送入试管口",
-          ...place(main, paper, position(paper, 142, -45), position(tube, 0, -227)));
+        return drag("insert-paper", "握住纸槽，把装有药品的一端送到试管口",
+          ...place(main, paper, paper.getSpoonPourInfo().p0, position(tube, 0, -227), position(paper, 490, -20)));
       }
       if (!spoon || !chemical) return wait("restore-loading-tools", "请补齐高锰酸钾和药匙，或重置台面");
       if (!(spoon.medicineAmount > 0) && !chemical.isOpen && chemical.head) {
@@ -151,12 +152,12 @@
           ...remove(main, chemical.head, center(chemical.head), 165 * scale, -105 * scale));
       }
       if (!(spoon?.medicineAmount > 0)) {
-        return drag("take-powder", "用药匙取少量高锰酸钾",
+        return drag("take-powder", "用药匙从试剂瓶取高锰酸钾",
           ...place(main, spoon, position(spoon), center(chemical), position(spoon, 425, 0)));
       }
       if (paper) {
         return drag("fill-paper", "把药匙里的高锰酸钾倒进纸槽",
-          ...place(main, spoon, position(spoon), position(paper, 142, -45), position(spoon, 470, 0)));
+          ...place(main, spoon, position(spoon), paper.getSpoonPourInfo().p0, position(spoon, 470, 0)));
       }
       return drag("add-powder", "把药匙移到试管口，将高锰酸钾送进试管",
         ...place(main, spoon, position(spoon), position(tube, 0, -125), position(spoon, 470, 0)));
@@ -198,24 +199,33 @@
   }
 
   function collectStageCue(main, items, sample, scale) {
-    if (!items.burner.isBurning) return heatCue(main, items, sample, scale);
-    return collectCue(main, items, sample);
+    return heatCue(main, items, sample, scale) ?? collectCue(main, items, sample);
   }
 
-  function heatCue(main, {burner, tube}, sample, scale) {
+  function heatCue(main, {burner, platform, tube}, sample, scale) {
     const wick = burner.getLightOnPoint();
+    if (!platform) return wait("find-lift", "从器材库添加升降台");
+    if (!liftOf(burner)) {
+      return drag("mount-burner", "把酒精灯放到升降台的台面上",
+        ...place(main, burner, position(burner, 0, 110), position(platform.topUp, 0, -25), position(burner, 0, 45)));
+    }
     if (burner.isCovered()) {
       return drag("uncap", "拿开酒精灯的灯帽", ...remove(main, burner.head, center(burner.head), 200 * scale, -85 * scale));
     }
-    if (!burner.isBurning) return tap("ignite", "点按灯芯，用火柴点燃酒精灯", wick, burner.lightOnRef);
     const points = heatingPoints(tube);
     const target = sample.preheated ? points.reagent : points.preheat;
-    if (!flameBelow(wick, target, scale, 55)) {
-      const label = sample.preheated ? "沿试管移向药品一端，集中加热" : "把点燃的酒精灯移到试管中段下方，先预热";
-      const destination = offset(target, 0, 140 * scale);
-      return drag(sample.preheated ? "heat-reagent" : "warm-tube", label,
-        ...place(main, burner, wick, destination, position(burner, 0, 45)));
+    if (Math.abs(wick.x - target.x) > 38 * scale) {
+      const label = sample.preheated ? "拖动升降台底座，把火焰移到药品下方" : "拖动升降台底座，把酒精灯移到试管中段下方";
+      return drag("slide-lift", label, ...remove(main, platform, center(platform, .45, .89), target.x - wick.x, 0));
     }
+    if (!flameBelow(wick, target, scale, 38)) {
+      const knob = platform.rotateAxleControl;
+      const from = hitPoint(main, knob, position(knob));
+      const travel = target.y + flameGap * scale - wick.y;
+      const label = travel < 0 ? "向上拖升降台摇柄，使火焰外焰对准试管" : "向下拖升降台摇柄，给火焰外焰留出距离";
+      return drag("adjust-lift", label, from, offset(from, 0, travel), knob.getBounds());
+    }
+    if (!burner.isBurning) return tap("ignite", "点按灯芯，用火柴点燃酒精灯", wick, burner.lightOnRef);
     return null;
   }
 
@@ -351,7 +361,7 @@
       return wait(cue.id, cue.text);
     }
     if (destination && (!visible(to) || !visible(destination))) {
-      return wait(cue.id, "用双指缩小台面，让器材和落点都进入视野");
+      return wait(cue.id, "把相关器材移到台面中央，再继续操作");
     }
     if (cue.kind === "shake") {
       const room = Math.min(from.x - area.left, area.right - from.x) - 8;
@@ -384,10 +394,36 @@
     let settleUntil = 0;
     const pointers = new Set();
     const render = window.LumenGuideUI.render;
+    const isEquipmentCard = target => target.closest?.(".ChemistryContainer___3dJ2g [data-testid='item_btn']");
+    const block = event => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    function allowed(x, y) {
+      if (!lastCue?.from) return false;
+      const rect = canvas().getBoundingClientRect();
+      const main = window.chemicalMain;
+      const mainPoint = p => new window.PIXI.Point((p.x - rect.left) * main.W / rect.width, (p.y - rect.top) * main.H / rect.height);
+      const hitTest = point => main.renderer.plugins.interaction.hitTest(mainPoint(point), main);
+      const target = hitTest(lastCue.from);
+      const actual = hitTest({x, y});
+      return Boolean(target && actual === target && Math.hypot(x - lastCue.from.x, y - lastCue.from.y) <= 30);
+    }
     const down = event => {
+      if (isEquipmentCard(event.target)) return block(event);
       if (event.target !== canvas()) return;
+      if (pointers.size || !allowed(event.clientX, event.clientY)) return block(event);
       pointers.add(event.pointerId);
       if (lastCue) render(wait(lastCue.id, lastCue.text));
+    };
+    const nativeDown = event => {
+      if (isEquipmentCard(event.target)) return block(event);
+      if (event.target !== canvas()) return;
+      const point = event.changedTouches?.[0] ?? event;
+      if ((event.touches?.length ?? 1) > 1 || !allowed(point.clientX, point.clientY)) block(event);
+    };
+    const nativeClick = event => {
+      if (isEquipmentCard(event.target)) block(event);
     };
     const up = event => {
       if (pointers.delete(event.pointerId)) settleUntil = performance.now() + 360;
@@ -408,6 +444,9 @@
       }
     };
     window.addEventListener("pointerdown", down, true);
+    window.addEventListener("touchstart", nativeDown, {capture: true, passive: false});
+    window.addEventListener("mousedown", nativeDown, true);
+    window.addEventListener("click", nativeClick, true);
     window.addEventListener("pointerup", up, true);
     window.addEventListener("pointercancel", up, true);
     window.addEventListener("blur", clear);
@@ -417,6 +456,9 @@
       stop() {
         clearInterval(timer);
         window.removeEventListener("pointerdown", down, true);
+        window.removeEventListener("touchstart", nativeDown, true);
+        window.removeEventListener("mousedown", nativeDown, true);
+        window.removeEventListener("click", nativeClick, true);
         window.removeEventListener("pointerup", up, true);
         window.removeEventListener("pointercancel", up, true);
         window.removeEventListener("blur", clear);

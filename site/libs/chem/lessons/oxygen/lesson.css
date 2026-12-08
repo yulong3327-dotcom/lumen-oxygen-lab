@@ -234,6 +234,24 @@ legend { margin-bottom: 8px; font-weight: 800; }
 .experiment-steps li.current { color: var(--accent); border-color: #cfc0f0; background: var(--accent-light); }
 .experiment-steps li.current b { background: var(--accent); color: #fff; }
 .experiment-steps li.done span { color: var(--complete); }
+.lumen-operation-warning {
+  position: absolute;
+  z-index: 5;
+  pointer-events: auto;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100% - 24px), 480px);
+  padding: 14px 16px;
+  color: #503117;
+  background: #fff9ef;
+  border: 1px solid #d79e5f;
+  border-radius: 12px;
+  box-shadow: 0 6px 22px #182a4133;
+}
+.lumen-operation-warning p { margin: 5px 0 12px; }
+.lumen-warning-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.lumen-warning-actions button { min-height: 44px; }
 .lumen-dialog { width: min(390px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: 14px; padding: 24px; color: var(--ink); background: white; }
 .lumen-dialog::backdrop { background: #122a36a0; }
 .lumen-dialog h2 { margin: 0 0 8px; font-size: 21px; }
