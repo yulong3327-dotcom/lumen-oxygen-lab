@@ -3,6 +3,7 @@
 (() => {
   const zone = document.querySelector("#lumen-canvas-zone");
   const canvas = () => document.querySelector("canvas");
+  const {heatingPoints, flameBelow} = window.LumenNB;
   const position = (item, x = 0, y = 0) => item?.toGlobal?.({x, y});
   const center = (item, x = .5, y = .5) => {
     const bounds = item?.getBounds?.();
@@ -14,7 +15,8 @@
     grab && contact && target && offset(grab, target.x - contact.x, target.y - contact.y);
   const wait = (id, label) => ({id, kind: "wait", text: label});
   const tap = (id, label, from, item) => ({id, kind: "tap", text: label, from, focus: item?.getBounds?.()});
-  const drag = (id, label, from, to, focus) => ({id, kind: "drag", text: label, from, to, focus});
+  const drag = (id, label, from, to, focus, destination) =>
+    ({id, kind: "drag", text: label, from, to, focus, destination});
 
   function hitPoint(main, item, preferred = center(item)) {
     if (!item || !preferred) return null;
@@ -62,7 +64,7 @@
 
   function place(main, item, contact, target, preferred = center(item)) {
     const from = hitPoint(main, item, preferred);
-    return [from, translatedGrab(from, contact, target), item?.getBounds?.()];
+    return [from, translatedGrab(from, contact, target), item?.getBounds?.(), target];
   }
 
   function remove(main, item, preferred, dx, dy) {
@@ -94,8 +96,19 @@
       ...place(main, plug, center(plug.bg), target, center(plug.bg)));
   }
 
-  function leakCue(main, items) {
+  function leakCue(main, items, sample, scale) {
     const {towel, tube, outlet} = items;
+    if (sample.leakObserved) {
+      if (towel?.currentContainer === tube) {
+        return drag("remove-towel", "看到导管口冒泡后，把热毛巾移回台面",
+          ...remove(main, towel, center(towel), 310 * scale, 15 * scale));
+      }
+      if (wet(outlet.currentContainer) || wet(outlet.parent)) {
+        return drag("raise-check-tube", "把导管口移出水面，结束气密性检查",
+          ...remove(main, outlet, outletGrab(outlet), -295 * scale, -170 * scale));
+      }
+      return wait("leak-checked", "已观察到气泡，气密性检查完成");
+    }
     if (!tube.currentPlug && items.plug) return plugCue(main, items);
     if (!wet(outlet.currentContainer)) return immerseCue(main, items, "leak-water", "把导管口浸入水槽");
     if (towel?.currentContainer === tube) return wait("leak-bubbles", "观察导管口是否冒出气泡");
@@ -185,20 +198,24 @@
   }
 
   function collectStageCue(main, items, sample, scale) {
-    return heatCue(main, items, scale) ?? collectCue(main, items, sample);
+    if (!items.burner.isBurning) return heatCue(main, items, sample, scale);
+    return collectCue(main, items, sample);
   }
 
-  function heatCue(main, {burner, tube}, scale) {
+  function heatCue(main, {burner, tube}, sample, scale) {
     const wick = burner.getLightOnPoint();
     if (burner.isCovered()) {
-      return drag("uncap", "把酒精灯的灯帽拖到一旁", ...remove(main, burner.head, center(burner.head), 230 * scale, -105 * scale));
+      return drag("uncap", "拿开酒精灯的灯帽", ...remove(main, burner.head, center(burner.head), 200 * scale, -85 * scale));
     }
-    const heatPoint = position(tube, 65, 0);
-    const heatingPosition = offset(heatPoint, 0, 140 * scale);
-    if (Math.abs(wick.x - heatPoint.x) > 80 * scale || wick.y - heatPoint.y < 70 * scale || wick.y - heatPoint.y > 205 * scale) {
-      return drag("position-burner", "把酒精灯拖到试管装有药品的一端下方", ...place(main, burner, wick, heatingPosition, position(burner, 0, 45)));
+    if (!burner.isBurning) return tap("ignite", "点按灯芯，用火柴点燃酒精灯", wick, burner.lightOnRef);
+    const points = heatingPoints(tube);
+    const target = sample.preheated ? points.reagent : points.preheat;
+    if (!flameBelow(wick, target, scale, 55)) {
+      const label = sample.preheated ? "沿试管移向药品一端，集中加热" : "把点燃的酒精灯移到试管中段下方，先预热";
+      const destination = offset(target, 0, 140 * scale);
+      return drag(sample.preheated ? "heat-reagent" : "warm-tube", label,
+        ...place(main, burner, wick, destination, position(burner, 0, 45)));
     }
-    if (!burner.isBurning) return tap("ignite", "点按灯芯，点燃酒精灯", wick, burner.lightOnRef);
     return null;
   }
 
@@ -208,7 +225,7 @@
       if (sample.collectionWasEarly) {
         return immerseCue(main, {outlet, flume}, "resume-purge", "把导管口移回水槽排气，等气泡连续冒出");
       }
-      return wait("collecting", "观察瓶内的水，等水排尽");
+      return wait("collecting", "观察气体进入集气瓶，瓶内水位逐渐下降");
     }
     const source = outletGrab(outlet);
     const tip = position(outlet.dripArea);
@@ -227,7 +244,12 @@
     if (outlet && (wet(outlet.currentContainer) || outlet.currentContainer?.name === "GasCollectingBottle" || wet(outlet.parent))) {
       return drag("withdraw", "先把导管移出水面", ...remove(main, outlet, outletGrab(outlet), -330 * scale, -190 * scale));
     }
-    if (burner?.isBurning) return tap("extinguish", "导管已离开水面，点按灯芯熄灯", burner.getLightOnPoint(), burner.lightOnRef);
+    if (burner?.isBurning) {
+      const cap = burner.head;
+      const seat = position(burner, -2.5, -87.45);
+      return drag("extinguish", "盖上灯帽，熄灭酒精灯",
+        ...place(main, cap, position(cap), seat, center(cap)));
+    }
     return null;
   }
 
@@ -296,10 +318,10 @@
     const scale = main.viewStack.scale.x;
     if (scene === "test") return testCue(main, items, scale);
     const stages = {
-      leak: () => leakCue(main, items),
+      leak: () => leakCue(main, items, sample, scale),
       load: () => loadCue(main, items, scale),
       secure: () => secureCue(main, items),
-      heat: () => heatCue(main, items, scale) ?? wait("preheat", "观察试管逐渐受热"),
+      heat: () => heatCue(main, items, sample, scale) ?? wait("heating", "观察药品受热，等导管开始排气"),
       collect: () => collectStageCue(main, items, sample, scale),
       withdraw: () => stopCue(main, items, scale),
       stop: () => stopCue(main, items, scale),
@@ -321,16 +343,21 @@
     const screen = value => value && point(surface.left + value.x * surface.width / main.W, surface.top + value.y * surface.height / main.H);
     const from = screen(cue.from);
     const to = screen(cue.to);
+    const destination = screen(cue.destination);
     const visible = value => value &&
       value.x >= area.left && value.x <= area.right && value.y >= area.top && value.y <= area.bottom;
-    if (!visible(from) || document.elementFromPoint(from.x, from.y) !== canvas() || (cue.kind !== "tap" && !to)) {
+    if (!visible(from) || document.elementFromPoint(from.x, from.y) !== canvas() ||
+        (cue.kind !== "tap" && !to)) {
       return wait(cue.id, cue.text);
+    }
+    if (destination && (!visible(to) || !visible(destination))) {
+      return wait(cue.id, "用双指缩小台面，让器材和落点都进入视野");
     }
     if (cue.kind === "shake") {
       const room = Math.min(from.x - area.left, area.right - from.x) - 8;
       to.x = from.x + Math.max(0, Math.min(to.x - from.x, room));
     }
-    if (to) {
+    if (to && !destination) {
       to.x = Math.max(area.left + 8, Math.min(area.right - 8, to.x));
       to.y = Math.max(area.top + 8, Math.min(area.bottom - 8, to.y));
     }
@@ -348,18 +375,19 @@
     const leftRoom = Math.min(from.x, to?.x ?? from.x) - area.left;
     const rightRoom = area.right - Math.max(from.x, to?.x ?? from.x);
     const mirrored = preferLeft ? rightRoom >= 66 || rightRoom > leftRoom : leftRoom < 66 && rightRoom > leftRoom;
-    return {...cue, from, to, focus, mirrored};
+    return {...cue, from, to, focus, mirrored, destination};
   }
 
   function start({scene, evidence}) {
     let sample = {};
+    let lastCue;
     let settleUntil = 0;
     const pointers = new Set();
     const render = window.LumenGuideUI.render;
     const down = event => {
       if (event.target !== canvas()) return;
       pointers.add(event.pointerId);
-      render(null);
+      if (lastCue) render(wait(lastCue.id, lastCue.text));
     };
     const up = event => {
       if (pointers.delete(event.pointerId)) settleUntil = performance.now() + 360;
@@ -372,7 +400,12 @@
       const main = window.chemicalMain;
       const paused = pointers.size || performance.now() < settleUntil || document.querySelector("#lab-dialog")?.open;
       const ready = main?.viewStack && !main.isRestoring && !paused;
-      render(ready ? viewportCue(main, activeCue(main, scene, sample, evidence)) : null);
+      if (ready) {
+        lastCue = viewportCue(main, activeCue(main, scene, sample, evidence));
+        render(lastCue);
+      } else if (!paused) {
+        render(null);
+      }
     };
     window.addEventListener("pointerdown", down, true);
     window.addEventListener("pointerup", up, true);

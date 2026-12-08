@@ -82,6 +82,7 @@
 
   function renderQuestion(title, question, selected, submitLabel) {
     panel.innerHTML = `<h2>${title}</h2>
+      <p class="notice">本轮完成 ${firstEvidence.size} / ${steps.length} 步</p>
       <p class="lede" id="lesson-question">${question.prompt}</p>
       <div class="cluster" role="group" aria-labelledby="lesson-question">
         ${question.options.map(({label}, index) => `
@@ -128,8 +129,8 @@
       return `<article class="diagnosis warning"><h3>${step.short} · ${step.title}</h3>${events.map(error => `<p>${errorText(error)}</p>`).join("")}</article>`;
     }).join("");
     panel.innerHTML = `<h2>实验诊断</h2><div class="cluster">
-      ${cards || `<p class="notice">${mode === "free" ? "本轮没有记录到需要重做的错误操作。" : `本轮完成 ${firstEvidence.size} / ${steps.length} 步。`}</p>`}
-      <button type="button" id="review-diagnosis" class="primary">${reviewQueue.length ? "修正实验步骤" : "继续"}</button>
+      ${cards}
+      <button type="button" id="review-diagnosis" class="primary">修正实验步骤</button>
       </div>`;
   }
 
@@ -219,7 +220,7 @@
     }
     reviewQueue = steps.map(step => ({step, events: errors.filter(error => error.id === step.id)}))
       .filter(entry => entry.events.length);
-    phase = "diagnose";
+    phase = reviewQueue.length ? "diagnose" : "transfer";
     drawer("task", true);
     render();
   }
@@ -283,7 +284,7 @@
   }
 
   function downloadReport() {
-    const report = {lesson: "高锰酸钾制氧气", version: "0.6.0", mode,
+    const report = {lesson: "高锰酸钾制氧气", version: "0.6.1", mode,
       evidenceSource: "nb-apparatus", firstAttempt: [...firstEvidence.values()], errors,
       corrections: [...corrections.values()], snapshot: finalSnapshot,
       transfer: {...transfer.options[transferChoice], correct: transferChoice === transfer.correct}};

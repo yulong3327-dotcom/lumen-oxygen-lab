@@ -132,14 +132,25 @@
     return typeof payload === "string" ? JSON.parse(payload) : payload;
   }
 
+  function heatingPoints(tube) {
+    return {preheat: tube.toGlobal({x: 65, y: -165}), reagent: tube.toGlobal({x: 65, y: 0})};
+  }
+
+  function flameBelow(wick, target, scale, tolerance) {
+    return Math.abs(wick.x - target.x) <= tolerance * scale &&
+      wick.y - target.y >= 70 * scale && wick.y - target.y <= 205 * scale;
+  }
+
   function observeRun(onEvidence, onSample, {mode = "guided", stepId} = {}) {
     const oxygenRich = .65;
     const purgeDuration = 900;
     const recorded = new Set();
     const completed = new Set();
     const burnersSeen = new WeakMap();
+    const usedBurners = new WeakSet();
     const solidsSeen = new WeakMap();
     const reagentAdded = new WeakSet();
+    const preheatedBurners = new WeakSet();
     const pointers = new Set();
     let observing = true;
     let ventingSince = null;
@@ -150,6 +161,7 @@
     let withdrawnWhileBurning = false;
     let priorTemperature = null;
     let priorOxygen = null;
+    let checkedForLeaks = null;
 
     function report(id, result, details = {}) {
       const key = details.errorId ?? id;
@@ -190,15 +202,6 @@
       return {clamped, downward, cotton: Boolean(cotton), sealed: pipeConnects(tube, outlet)};
     }
 
-    function positionedForHeat(main, burner, tube) {
-      if (!tube || !burner?.getLightOnPoint) return false;
-      const wick = burner.getLightOnPoint();
-      const heatPoint = tube.toGlobal({x: 65, y: 0});
-      const scale = main.viewStack.scale.x;
-      return Math.abs(wick.x - heatPoint.x) <= 100 * scale &&
-        wick.y - heatPoint.y >= 55 * scale && wick.y - heatPoint.y <= 220 * scale;
-    }
-
     function read() {
       const main = runtime()?.main;
       if (!main || main.isRestoring) return;
@@ -212,7 +215,10 @@
       const wetOutlet = outlet && (inWater(outlet) || isBottle(outlet.currentContainer)) ? outlet : null;
       const towel = objects.find(item => item.name === "HotTowel" && item.currentContainer === tube && item.canHeat);
       const warm = burners.filter(item => item.isBurning);
-      const heating = warm.some(item => positionedForHeat(main, item, tube));
+      const scale = main.viewStack.scale.x;
+      const targets = tube && heatingPoints(tube);
+      const heatsReagent = burner => targets && flameBelow(burner.getLightOnPoint(), targets.reagent, scale, 100);
+      const heating = warm.some(heatsReagent);
       const temperature = tube?.medicineData?.temp ?? null;
       const placement = readyToHeat(tube, outlet);
       const source = density(tube);
@@ -221,7 +227,11 @@
       const gasFlow = Boolean(outlet?.bubbleParticle && !outlet.bubbleParticle.particleRemoved);
 
       if (released && towel && flumeOutlet && placement.sealed && gasFlow && !warm.length) {
-        pass("leak", {observedBubbles: true});
+        checkedForLeaks = outlet;
+        if (mode !== "guided") pass("leak", {observedBubbles: true});
+      }
+      if (released && mode === "guided" && checkedForLeaks === outlet && !towel && isDry(outlet)) {
+        pass("leak", {observedBubbles: true, returnedToBench: true});
       }
 
       if (tube) {
@@ -252,14 +262,20 @@
       }
       const secured = charged && placement.clamped && placement.downward && placement.cotton && placement.sealed;
       if (released && secured) pass("secure", placement);
-      if (!heating) {
+      if (!warm.length) {
         priorTemperature = temperature;
         priorOxygen = source;
       }
+      if (released && secured) {
+        for (const burner of warm) {
+          if (flameBelow(burner.getLightOnPoint(), targets.preheat, scale, 58)) preheatedBurners.add(burner);
+        }
+      }
       const warming = temperature !== null && priorTemperature !== null && temperature - priorTemperature > .15;
       const oxygenReleased = priorOxygen !== null && source - priorOxygen > .015;
-      if (heating && secured && (warming || oxygenReleased)) {
-        pass("heat", warming ? {temperature} : {sourceOxygen: source});
+      const preheated = warm.some(burner => preheatedBurners.has(burner));
+      if (released && heating && secured && (mode !== "guided" || preheated) && (warming || oxygenReleased)) {
+        pass("heat", {preheated, ...(warming ? {temperature} : {sourceOxygen: source})});
       }
 
       if (heating && source >= oxygenRich && flumeOutlet && gasFlow) ventingSince ??= now;
@@ -297,20 +313,24 @@
 
       for (const burner of burners) {
         const previous = burnersSeen.get(burner);
-        const underTube = positionedForHeat(main, burner, tube);
-        burnersSeen.set(burner, burner.isBurning);
-        if (underTube && previous === false && burner.isBurning && !secured) {
+        const underTube = heatsReagent(burner);
+        burnersSeen.set(burner, {burning: burner.isBurning, underTube});
+        if (burner.isBurning && underTube) usedBurners.add(burner);
+        if (previous && underTube && burner.isBurning && !secured && (!previous.burning || !previous.underTube)) {
           error("heat", "heat-before-setup", "开始加热时装置尚未准备好。请检查药品、棉花、试管朝向和气路。");
         }
-        if (!previous || burner.isBurning || !underTube) continue;
+        if (burner.isBurning || !usedBurners.has(burner)) continue;
         if (wetOutlet) {
-          error("stop", "heat-first", "熄灯时导管仍在水中。收尾时应先移出导管，再熄灭酒精灯。");
-        } else if ((withdrawnWhileBurning && isDry(withdrawnOutlet)) || (stepId === "stop" && isDry(outlet))) {
+          if (previous?.burning) error("stop", "heat-first", "熄灯时导管仍在水中。收尾时应先移出导管，再熄灭酒精灯。");
+        } else if (released && burner.isCovered() && ((withdrawnWhileBurning && isDry(withdrawnOutlet)) ||
+            (stepId === "stop" && isDry(outlet)))) {
           pass("stop");
         }
       }
 
       onSample?.({
+        leakObserved: checkedForLeaks === outlet && Boolean(outlet),
+        preheated,
         purged: purgedOutlet === outlet && Boolean(outlet),
         loaded: charged,
         cotton: placement.cotton,
@@ -341,5 +361,5 @@
     };
   }
 
-  window.LumenNB = Object.freeze({ fit, loadScene, observeRun, snapshot });
+  window.LumenNB = Object.freeze({ fit, loadScene, observeRun, snapshot, heatingPoints, flameBelow });
 })();

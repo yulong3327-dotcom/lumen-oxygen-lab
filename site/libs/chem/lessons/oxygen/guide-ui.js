@@ -6,6 +6,10 @@
   const highlight = layer.querySelector(".lumen-guide-highlight");
   const arrow = layer.querySelector(".lumen-guide-arrow");
   const targetRing = layer.querySelector(".lumen-guide-target");
+  const receiver = document.createElement("div");
+  receiver.className = "lumen-guide-receiver";
+  receiver.hidden = true;
+  layer.append(receiver);
   const note = document.querySelector("#lumen-guide-note");
   const noteText = note.querySelector("p");
   const announcement = document.querySelector("#lumen-guide-announcement");
@@ -51,6 +55,14 @@
     if (from && (from.x !== lastCue?.fromX || from.y !== lastCue?.fromY ||
         to?.x !== lastCue?.toX || to?.y !== lastCue?.toY)) {
       updateGeometry(from, to);
+    }
+    const destination = to && position(cue.destination);
+    // The finger follows the grip. The dot separately marks where the equipment itself lands.
+    const showReceiver = destination && Math.hypot(to.x - destination.x, to.y - destination.y) > 20;
+    receiver.hidden = !showReceiver;
+    if (showReceiver) {
+      receiver.style.left = `${destination.x}px`;
+      receiver.style.top = `${destination.y}px`;
     }
     const focus = from ? cue.focus : null;
     const focusBox = focus && `${focus.left}px ${focus.top}px ${focus.width}px ${focus.height}px`;

@@ -48,6 +48,17 @@
   background: #f7fbff45;
 }
 
+.lumen-guide-receiver {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--guide-accent);
+  box-shadow: 0 0 0 2px var(--guide-accent);
+  transform: translate(-50%, -50%);
+}
+
 .lumen-guide-arrow {
   width: var(--guide-length);
   transform: rotate(var(--guide-angle)) translateX(14px);
@@ -145,7 +156,7 @@
 
 .lumen-guide-note {
   position: absolute;
-  inset: 8px 6px auto;
+  inset: 9px 12px auto;
   display: flex;
   justify-content: center;
   pointer-events: none;
