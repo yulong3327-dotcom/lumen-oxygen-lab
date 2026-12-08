@@ -3,7 +3,7 @@
 (() => {
   const zone = document.querySelector("#lumen-canvas-zone");
   const canvas = () => document.querySelector("canvas");
-  const {heatingPoints, flameBelow, flameGap, liftOf} = window.LumenNB;
+  const {heatingPoints, flameBelow, flameGap, liftOf, tubeTilt} = window.LumenNB;
   const position = (item, x = 0, y = 0) => item?.toGlobal?.({x, y});
   const center = (item, x = .5, y = .5) => {
     const bounds = item?.getBounds?.();
@@ -112,7 +112,8 @@
     }
     if (!tube.currentPlug && items.plug) return plugCue(main, items);
     if (!wet(outlet.currentContainer)) return immerseCue(main, items, "leak-water", "把导管口浸入水槽");
-    if (towel?.currentContainer === tube) return wait("leak-bubbles", "观察导管口是否冒出气泡");
+    if (towel?.currentContainer === tube) return wait("leak-bubbles",
+      sample.leakBubbles ? "导管口正在冒泡，观察气泡从水中升起" : "观察导管口是否冒出气泡");
     return drag("wrap-towel", "用热毛巾捂住试管，观察导管口",
       ...place(main, towel, center(towel), center(tube, .5, .62)));
   }
@@ -176,17 +177,21 @@
       return drag("clamp-tube", "把试管拖进铁夹，固定在铁架台上",
         ...place(main, tube, position(tube), jaws, center(tube, .5, .72)));
     }
-    const mouth = tubeMouth(tube);
-    const base = position(tube, 0, 265);
-    const angle = Math.atan2(mouth.y - base.y, Math.abs(mouth.x - base.x));
     const dial = clamp?.ClampRotateButton;
-    if ((angle < .05 || angle > .3) && dial) {
+    if (dial && Math.abs(clamp.clamp.rotation - tubeTilt) > .001) {
+      if (!dial.lumenSnapping) {
+        const nativeSnap = dial.getAdsorbedAngle;
+        dial.getAdsorbedAngle = function (angle) {
+          const delta = Math.atan2(Math.sin(angle - tubeTilt), Math.cos(angle - tubeTilt));
+          return Math.abs(delta) < 12 * Math.PI / 180 ? tubeTilt : nativeSnap.call(this, angle);
+        };
+        dial.lumenSnapping = true;
+      }
       dial.showButton();
       const rotate = dial.button;
-      const tilt = 95 * Math.PI / 180;
       const radius = clamp.BUTTONDISTANCE;
       const pivot = clamp.clamp;
-      const target = position(clamp, pivot.x + Math.sin(tilt) * radius, pivot.y - Math.cos(tilt) * radius);
+      const target = position(clamp, pivot.x + Math.sin(tubeTilt) * radius, pivot.y - Math.cos(tubeTilt) * radius);
       const handle = position(rotate);
       const from = hitPoint(main, rotate, handle);
       const size = 66 * main.viewStack.scale.x;
@@ -216,7 +221,8 @@
     const target = sample.preheated ? points.reagent : points.preheat;
     if (Math.abs(wick.x - target.x) > 38 * scale) {
       const label = sample.preheated ? "拖动升降台底座，把火焰移到药品下方" : "拖动升降台底座，把酒精灯移到试管中段下方";
-      return drag("slide-lift", label, ...remove(main, platform, center(platform, .45, .89), target.x - wick.x, 0));
+      const grip = platform.lumenBaseGrip ?? platform;
+      return drag("slide-lift", label, ...remove(main, grip, center(grip), target.x - wick.x, 0));
     }
     if (!flameBelow(wick, target, scale, 38)) {
       const knob = platform.rotateAxleControl;

@@ -20,8 +20,17 @@
   const oxygenScoopGrams = 6;
   const flameGap = 140;
   const liftRange = {min: .05, max: 1.05};
+  const tubeTilt = 95 * Math.PI / 180;
+  const benchZone = document.querySelector("#lumen-canvas-zone");
+  const leakBubbles = document.createElement("div");
+  leakBubbles.className = "lumen-leak-bubbles";
+  leakBubbles.setAttribute("aria-hidden", "true");
+  leakBubbles.hidden = true;
+  for (let i = 0; i < 5; i++) leakBubbles.append(document.createElement("i"));
+  benchZone.append(leakBubbles);
   let nextLoad = 0;
   let removeLiftControl;
+  let stopBenchBounds;
 
   function runtime() {
     const main = window.chemicalMain;
@@ -65,6 +74,7 @@
     const { main, commands } = engine;
     removeLiftControl?.();
     removeLiftControl = undefined;
+    stopBenchBounds?.();
     main.setScaleAndDragAble(false);
     main.setSingleTouchStageMove(false);
     if (main.canvasProp) main.canvasProp.showVersion = false;
@@ -92,6 +102,13 @@
     if (!(await restore()) && !(await restore())) throw new Error("NB 药品或药匙恢复失败");
 
     const objects = main.viewStack.eqChildren;
+    const stand = objects.find(item => item.name === "IronSupport");
+    if (stand?.parent === main.viewStack.eqLayer) {
+      // The stand remains behind loose tools and the lift, even after being moved.
+      stand.parent.setChildIndex(stand, 0);
+      stand.bringToFront = false;
+      if (stand.__$conf) stand.__$conf.bringToFront = false;
+    }
     const spoon = objects.find(item => item.name === "LabSpoon");
     if (spoon) calibrateScoop(spoon);
     const platform = objects.find(item => item.name === "ElevatorPlatform");
@@ -120,7 +137,64 @@
       main.viewStack.scale.set(scaleX, scaleY);
       main.viewStack.setTagetPosAndScale({targetPos: {x, y}, targetScale: {x: scaleX, y: scaleY}});
     }
+    // The equipment bounds reflect the camera after PIXI has rendered the new transform.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    if (load !== nextLoad) throw new Error("NB 实验台已重新载入");
+    stopBenchBounds = enforceBenchBounds(main);
     return snapshot();
+  }
+
+  function enforceBenchBounds(main) {
+    const tracked = new Map();
+    const constrain = item => {
+      if (!item.parent || (item.getEqLayer && item.parent !== item.getEqLayer()) || item.name === "RubberCatheter") return;
+      const area = benchZone.getBoundingClientRect();
+      const canvas = main.canvas.getBoundingClientRect();
+      if (!area.width || !canvas.width) return;
+      const bound = item.getBounds();
+      const left = (area.left + 6 - canvas.left) * main.W / canvas.width;
+      const right = (area.right - 6 - canvas.left) * main.W / canvas.width;
+      const top = (area.top + 6 - canvas.top) * main.H / canvas.height;
+      const bottom = (area.bottom - 6 - canvas.top) * main.H / canvas.height;
+      const shift = (start, size, min, max) => size > max - min
+        ? (min + max) / 2 - start - size / 2
+        : Math.max(min - start, Math.min(0, max - start - size));
+      const dx = shift(bound.x, bound.width, left, right);
+      const dy = shift(bound.y, bound.height, top, bottom);
+      if (Math.abs(dx) < .1 && Math.abs(dy) < .1) return;
+      const origin = item.toGlobal({x: 0, y: 0});
+      item.position.copy(item.parent.toLocal({x: origin.x + dx, y: origin.y + dy}));
+      if (item.isDragging) item.checkCollision?.();
+    };
+    function scan() {
+      if (main.isRestoring) return;
+      for (const item of main.viewStack.eqChildren) {
+        for (const object of [item, item.head]) {
+          if (!object?.on || !object.parent || tracked.has(object)) continue;
+          const check = () => constrain(object);
+          object.on("dragMove", check);
+          object.on("stopDrag", check);
+          tracked.set(object, check);
+        }
+      }
+      for (const [object, check] of tracked) {
+        if (!object.parent || object.destroyed) {
+          tracked.delete(object);
+        } else if (!object.isDragging && object.parent === main.viewStack.eqLayer &&
+            !window.TweenMax?.isTweening(object)) {
+          check();
+        }
+      }
+    }
+    scan();
+    const timer = setInterval(scan, 100);
+    return () => {
+      clearInterval(timer);
+      for (const [item, check] of tracked) {
+        item.off("dragMove", check);
+        item.off("stopDrag", check);
+      }
+    };
   }
 
   function fit() {
@@ -176,8 +250,23 @@
         solids: paper.getData().map(solid => solid.deepClone())} : null};
   }
 
+  const lastReagentCenter = new WeakMap();
+
   function heatingPoints(tube) {
-    return {preheat: tube.toGlobal({x: 40, y: -85}), reagent: tube.toGlobal({x: 40, y: 105})};
+    // The engine stores each crystal in tube-local coordinates as it settles.
+    const grains = tube.medicineNBGraphicMap?.get("KMnO4");
+    if (grains?.size) {
+      let x = 0;
+      let y = 0;
+      for (const grain of grains) {
+        x += grain.x;
+        y += grain.y;
+      }
+      lastReagentCenter.set(tube, {x: x / grains.size, y: y / grains.size});
+    }
+    // Retain the heat location as the last crystals react and the gas is collected.
+    const reagent = tube.toGlobal(lastReagentCenter.get(tube) ?? {x: 24, y: 235});
+    return {preheat: tube.toGlobal({x: 40, y: -85}), reagent};
   }
 
   function flameBelow(wick, target, scale, tolerance) {
@@ -212,6 +301,18 @@
   function setupLiftControl(main, platform) {
     const canvas = main.canvas;
     const knob = platform.rotateAxleControl;
+    // Keep the carried burner above the platform sprites at every lift height.
+    platform.setChildIndex(platform.topUp, platform.children.length - 1);
+    platform.setChildIndex(knob, platform.children.length - 1);
+    const baseGrip = new window.PIXI.Graphics();
+    baseGrip.beginFill(0xffffff, 0.001);
+    baseGrip.drawRect(-158, 222, 310, 90);
+    baseGrip.endFill();
+    baseGrip.interactive = true;
+    baseGrip.cursor = "grab";
+    platform.addChildAt(baseGrip, 1);
+    platform.lumenBaseGrip = baseGrip;
+    knob.hitArea = new window.PIXI.Rectangle(-32, -48, 64, 96);
     const begin = window.TouchEvent.TOUCH_BEGIN;
     knob.removeAllListeners(begin);
     knob.on(begin, event => event.stopPropagation());
@@ -269,6 +370,7 @@
     let priorTemperature = null;
     let priorOxygen = null;
     let checkedForLeaks = null;
+    let bubbleUntil = 0;
     let previousClamp = null;
     let previousVessel = null;
     let previousWet = false;
@@ -348,10 +450,21 @@
         if (resume.sample.loaded && tube) reagentAdded.add(tube);
       }
 
-      if (released && towel && flumeOutlet && placement.sealed && gasFlow && !warm.length) {
+      const testingSeal = towel && flumeOutlet && placement.sealed && !warm.length;
+      if (testingSeal && gasFlow && checkedForLeaks !== outlet) {
         checkedForLeaks = outlet;
-        if (mode !== "guided") pass("leak", {observedBubbles: true});
+        bubbleUntil = now + 1800;
       }
+      const showingBubbles = testingSeal && (gasFlow || now < bubbleUntil);
+      leakBubbles.hidden = !showingBubbles;
+      if (showingBubbles) {
+        const tip = outlet.toGlobal(outlet.ropePoint?.[1] ?? {x: 133, y: 252});
+        const canvas = main.canvas.getBoundingClientRect();
+        const area = benchZone.getBoundingClientRect();
+        leakBubbles.style.left = `${canvas.left - area.left + tip.x * canvas.width / main.W}px`;
+        leakBubbles.style.top = `${canvas.top - area.top + tip.y * canvas.height / main.H}px`;
+      }
+      if (released && mode === "free" && showingBubbles) pass("leak", {observedBubbles: true});
       if (released && mode === "guided" && checkedForLeaks === outlet && !towel && isDry(outlet)) {
         pass("leak", {observedBubbles: true, returnedToBench: true});
       }
@@ -477,7 +590,8 @@
       }
 
       onSample?.({
-        leakObserved: checkedForLeaks === outlet && Boolean(outlet),
+        leakObserved: checkedForLeaks === outlet && Boolean(outlet) && now >= bubbleUntil,
+        leakBubbles: Boolean(showingBubbles),
         preheated,
         purged: purgedOutlet === outlet && Boolean(outlet),
         loaded: charged,
@@ -502,6 +616,7 @@
     read();
     return () => {
       observing = false;
+      leakBubbles.hidden = true;
       clearInterval(timer);
       window.removeEventListener("pointerdown", down, true);
       window.removeEventListener("pointerup", up, true);
@@ -510,5 +625,5 @@
     };
   }
 
-  window.LumenNB = Object.freeze({ fit, loadScene, observeRun, snapshot, checkpoint, heatingPoints, flameBelow, flameGap, liftOf });
+  window.LumenNB = Object.freeze({ fit, loadScene, observeRun, snapshot, checkpoint, heatingPoints, flameBelow, flameGap, liftOf, tubeTilt });
 })();
