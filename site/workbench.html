@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+  <head>
+    <base href="/lumen-oxygen-lab/" />
+
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:; style-src 'self' 'unsafe-inline' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob: data:" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <!-- <meta name="description" content="false" />
+    <meta
+      name="keywords"
+      content=""
+    /> -->
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no"
+      viewport-fit="cover"
+    />
+
+    <meta name="x5-fullscreen" content="true" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="format-detection" content="telephone=no, email=no" />
+
+    <meta name="packver" content="huaxue_v3.21.9" />
+    <meta name="IS_SDK" content="false" />
+    <title></title>
+    <!-- <title id='nbTitle'>
+      false
+    </title> -->
+    <!-- <link rel="stylesheet" href="assets/nbQuestion/css/main.css"> -->
+    <!-- <link rel="icon" href="/chem.ico" type="image/x-icon" /> -->
+    <script>
+      window.global = window.global || window;
+      window.__appStartTime = new Date().getTime();
+    </script>
+    <!-- docker环境变量配置 -->
+    <script src="js/webcomponents-bundle.js"></script>
+    <script src="js/snap.svg-min.js"></script>
+    <script src="assets/nb-config.js?v=huaxue_v3.21.9"></script>
+    <script src="js/lodash-4.17.20.min.js"></script>
+    <script src="js/jquery-3.2.1.min.js"></script>
+
+    <script src="js/sensorsdata.min-1.22.7.js"></script>
+
+
+    <script src="js/keyboard.min.js"></script>
+
+    <script src="js/gt.js"></script>
+    <script src="assets/libs/tinymce/tinymce.min.js"></script>
+    <script src="assets/nb-bootstrap-common-css.js"></script>
+    <script src="js/sw.js"></script>
+
+    <script src="assets/nb-utils.min.js?v=huaxue_v3.21.9"></script>
+    <script src="assets/postmate.min.js?v=huaxue_v3.21.9"></script>
+
+    <link rel="manifest" id="editor-manifest" />
+
+    <!-- <link rel="stylesheet" href="//cdn.quilljs.com/1.3.6/quill.bubble.css"> -->
+    <!-- <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet"> -->
+    <!-- <script src="https://cdn.quilljs.com/1.3.6/quill.js"></script> -->
+
+    <!-- 微信分享 -->
+    <!-- <script src="https://res.wx.qq.com/open/js/jweixin-1.6.0.js"></script> -->
+    <link rel="icon" id="editor-favicon" />
+    <link rel="stylesheet" href="/umi.e4676d8a.css" />
+    <script>
+      window.routerBase = "/lumen-oxygen-lab/";
+      const isOxygenLesson = new URLSearchParams(location.search).get('lesson') === 'oxygen';
+      document.documentElement.classList.toggle('oxygen-entry', isOxygenLesson);
+      if (isOxygenLesson) {
+        const title = document.querySelector('title');
+        const lessonTitle = '高锰酸钾制氧气 · 虚拟实验室';
+        title.textContent = lessonTitle;
+        new MutationObserver(() => {
+          if (title.textContent !== lessonTitle) title.textContent = lessonTitle;
+        }).observe(title, { childList: true, subtree: true, characterData: true });
+        document.querySelector('#editor-favicon').href = 'data:,';
+      } else {
+        document.querySelector('#editor-manifest').href = 'manifest.json';
+        document.querySelector('#editor-favicon').href = 'chem.ico';
+      }
+    </script>
+    <style>
+      .oxygen-entry body > :is(footer, .header_header__KeG_k) { display: none !important; }
+    </style>
+    <script>
+      //! umi version: 3.5.43
+    </script>
+  </head>
+
+  <body>
+    <div id="root"></div>
+    <template id="oxygen-lesson-ui">
+      <header class="lumen-topbar" id="lumen-topbar">
+        <div class="lumen-heading">
+          <div class="lumen-title"><h1>高锰酸钾制氧气</h1></div>
+        </div>
+        <div class="mode-picker" aria-label="实验模式" role="group">
+          <button type="button" data-mode="guided" aria-pressed="true">带学</button>
+          <button type="button" data-mode="free" aria-pressed="false">自由探索</button>
+          <button type="button" data-mode="exam" aria-pressed="false">模拟考</button>
+        </div>
+        <span class="lumen-subject">初中 · 化学</span>
+      </header>
+      <nav class="lumen-toolbar" aria-label="实验台工具">
+        <div class="lumen-tool-group">
+          <button type="button" id="toggle-panel" aria-controls="panel" aria-expanded="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 4v16m3-11h4m-4 4h4"/></svg><span>课例任务</span>
+          </button>
+          <button type="button" id="toggle-equipment" aria-controls="lumen-equipment" aria-expanded="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M4 12h16m-10 0v2h4v-2"/></svg><span>器材库</span>
+          </button>
+          <button type="button" id="reset-lab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10a8 8 0 1 1 .7 6M4 5v5h5"/></svg><span>重置</span>
+          </button>
+        </div>
+        <div class="lumen-tool-group lumen-tools-right">
+          <output id="timer" class="timer" hidden></output>
+          <button type="button" id="end-run"><span>结束实验</span></button>
+        </div>
+      </nav>
+      <section id="panel" class="lumen-panel panel" aria-label="课例任务"></section>
+      <div id="lumen-equipment-title" class="lumen-equipment-title"><strong>实验器材</strong><button type="button" id="close-equipment" aria-label="折叠器材库">收起</button></div>
+      <div id="lumen-canvas-zone" aria-hidden="true">
+        <div id="lumen-guide-layer" class="lumen-guide-layer" hidden>
+          <div class="lumen-guide-arrow"></div>
+          <div class="lumen-guide-highlight" hidden></div>
+          <div class="lumen-guide-ring lumen-guide-source"></div>
+          <div class="lumen-guide-ring lumen-guide-target"></div>
+          <div class="lumen-guide-cursor"><img src="/libs/chem/lessons/oxygen/guide-hand.png" width="243" height="130" alt="" draggable="false"></div>
+        </div>
+        <div id="lumen-guide-note" class="lumen-guide-note" hidden><p></p></div>
+      </div>
+      <p id="lumen-guide-announcement" class="lumen-guide-announcement" role="status" aria-live="polite" aria-atomic="true"></p>
+      <div id="lab-cover" class="lumen-lab-cover" hidden>
+        <div><strong id="lab-cover-title"></strong><p id="lab-cover-text"></p></div>
+      </div>
+      <div class="lumen-scene-status" role="status" hidden><p id="scene-note"></p></div>
+      <dialog class="lumen-dialog" id="lab-dialog" aria-labelledby="lab-dialog-title">
+        <form method="dialog">
+          <h2 id="lab-dialog-title"></h2>
+          <p id="lab-dialog-message"></p>
+          <div class="button-row">
+            <button value="cancel" class="secondary" autofocus>取消</button>
+            <button value="confirm" class="primary" id="lab-dialog-confirm"></button>
+          </div>
+        </form>
+      </dialog>
+    </template>
+    <script>
+      if (isOxygenLesson) {
+        const lessonAssets = '/libs/chem/lessons/oxygen/';
+        document.body.classList.add('lumen-oxygen');
+        for (const asset of ['lesson.css', 'equipment-touch.css', 'guide-ui.css']) {
+          const style = document.createElement('link');
+          style.rel = 'stylesheet';
+          style.href = lessonAssets + asset;
+          document.head.append(style);
+        }
+        document.body.append(document.querySelector('#oxygen-lesson-ui').content.cloneNode(true));
+        for (const asset of ['nb.js', 'guide-ui.js', 'guide.js', 'lesson.js', 'equipment-touch.js']) {
+          const script = document.createElement('script');
+          script.async = false;
+          script.src = lessonAssets + asset;
+          document.body.append(script);
+        }
+      }
+    </script>
+    <script src="/umi.1eb8ddef.js"></script>
+  </body>
+</html>

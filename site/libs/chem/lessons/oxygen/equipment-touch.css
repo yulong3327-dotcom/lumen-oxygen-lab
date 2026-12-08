@@ -1,0 +1,23 @@
+.lumen-oxygen .lumen-equipment-touch-hint {
+  display: none;
+}
+
+@media (any-pointer: coarse) {
+  .lumen-oxygen .lumen-equipment-touch-hint {
+    display: inline;
+    margin-inline: 6px;
+    color: #44616b;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}
+
+.lumen-oxygen .ChemistryContainer___3dJ2g .lumen-equipment-pressed {
+  outline: 2px solid #429680;
+  outline-offset: -2px;
+}
+
+.lumen-oxygen #lumen-canvas-zone.lumen-touch-drop-target {
+  border-color: #9cf0d9;
+  box-shadow: inset 0 0 0 1px #9cf0d9;
+}

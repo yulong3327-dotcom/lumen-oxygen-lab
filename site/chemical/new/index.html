@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>高锰酸钾制氧气</title>
+<p id="status" role="status">正在打开实验台…</p>
+<script>
+  async function loadWorkbench() {
+    const base = new URL('../../', location.href);
+    const worker = navigator.serviceWorker;
+    if (!worker) throw new Error('当前浏览器无法加载实验资源，请通过 HTTPS 使用支持服务工作线程的浏览器。');
+
+    const router = new URL('workbench-assets.js', base);
+    const hasRouter = () => worker.controller?.scriptURL === router.href;
+    await worker.register(router, {scope: base.pathname});
+    if (!hasRouter()) {
+      await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          worker.removeEventListener('controllerchange', onChange);
+          reject(new Error('实验资源加载超时，请刷新页面重试。'));
+        }, 12000);
+        function onChange() {
+          if (!hasRouter()) return;
+          clearTimeout(timeout);
+          worker.removeEventListener('controllerchange', onChange);
+          resolve();
+        }
+        worker.addEventListener('controllerchange', onChange);
+        onChange();
+      });
+    }
+
+    const target = new URL('chemical/new', base);
+    target.search = 'moduleId=9&lesson=oxygen';
+    location.replace(target);
+  }
+  loadWorkbench().catch(error => {
+    document.querySelector('#status').textContent = error.message;
+  });
+</script>
+</html>
