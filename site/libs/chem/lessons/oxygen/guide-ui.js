@@ -3,6 +3,7 @@
 (() => {
   const layer = document.querySelector("#lumen-guide-layer");
   const cursor = layer.querySelector(".lumen-guide-cursor");
+  const sourceRing = layer.querySelector(".lumen-guide-source");
   const highlight = layer.querySelector(".lumen-guide-highlight");
   const arrow = layer.querySelector(".lumen-guide-arrow");
   const targetRing = layer.querySelector(".lumen-guide-target");
@@ -64,7 +65,7 @@
       receiver.style.left = `${destination.x}px`;
       receiver.style.top = `${destination.y}px`;
     }
-    const focus = from ? cue.focus : null;
+    const focus = from || kind === "observe" ? cue.focus : null;
     const focusBox = focus && `${focus.left}px ${focus.top}px ${focus.width}px ${focus.height}px`;
     if (focus) {
       if (focusBox !== lastCue?.focus) {
@@ -78,7 +79,9 @@
       highlight.hidden = true;
     }
     layer.classList.toggle("is-mirrored", !!cue?.mirrored);
-    layer.hidden = !from;
+    cursor.hidden = sourceRing.hidden = !from;
+    if (!from) arrow.hidden = targetRing.hidden = true;
+    layer.hidden = !from && !focus;
     if (layer.dataset.animation !== animation) layer.dataset.animation = animation;
     if (animation === "shake") arrow.hidden = Math.abs(to.x - from.x) < 14;
     if (from && (stepChanged || showingCursor)) {

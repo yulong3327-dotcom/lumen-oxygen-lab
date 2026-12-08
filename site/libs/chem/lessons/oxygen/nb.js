@@ -20,6 +20,7 @@
   const oxygenScoopGrams = 6;
   const flameGap = 140;
   const liftRange = {min: .05, max: 1.05};
+  const liftStart = .46;
   const tubeTilt = 95 * Math.PI / 180;
   const benchZone = document.querySelector("#lumen-canvas-zone");
   const leakBubbles = document.createElement("div");
@@ -102,6 +103,14 @@
     if (!(await restore()) && !(await restore())) throw new Error("NB 药品或药匙恢复失败");
 
     const objects = main.viewStack.eqChildren;
+    for (const burner of objects.filter(item => item.name === "AlcoholBurner")) {
+      // Leave the lower body available for dragging and enlarge the wick's touch area.
+      burner.lightOnRef.hitArea = new window.PIXI.Rectangle(-200, -170, 400, 238);
+    }
+    for (const outlet of objects.filter(item => item.name === "GasTailGlassCatheter" || item.name === "GasTailGlassCatheter120")) {
+      if (outlet.name === "GasTailGlassCatheter") widenCollectionDrop(outlet);
+      delayLeakParticles(outlet, main);
+    }
     const stand = objects.find(item => item.name === "IronSupport");
     if (stand?.parent === main.viewStack.eqLayer) {
       // The stand remains behind loose tools and the lift, even after being moved.
@@ -113,10 +122,8 @@
     if (spoon) calibrateScoop(spoon);
     const platform = objects.find(item => item.name === "ElevatorPlatform");
     if (platform) {
-      const percent = checkpoint?.lift ?? (["withdraw", "stop", "test"].includes(scene) ? .5 : .83);
-      platform.setPercent(percent);
-      platform.movePointingButton.setPercent(percent);
-      platform.movePointingButton.setBtnPosition();
+      const percent = checkpoint?.lift ?? (["prepared", "equipment", "leak", "load", "secure"].includes(scene) ? liftStart : .5);
+      setLiftHeight(platform, percent);
       removeLiftControl = setupLiftControl(main, platform);
     }
     if (checkpoint?.paper?.amount) {
@@ -279,6 +286,62 @@
     return platform?.name === "ElevatorPlatform" && burner.parent === platform.topUp ? platform : null;
   }
 
+  function widenCollectionDrop(outlet) {
+    const nativeHit = outlet.getPerfectHitObj;
+    outlet.getPerfectHitObj = function (items) {
+      const tip = this.dripArea.toGlobal({x: 0, y: 0});
+      const scale = this.getViewStack().scale.x;
+      for (const bottle of items) {
+        if (bottle.name !== "GasCollectingBottle" || bottle.parent?.name !== "Flume" ||
+            Math.cos(bottle.rotation) >= -.98) continue;
+        const mouth = bottle.toGlobal({x: 112, y: 20});
+        if (Math.abs(mouth.x - tip.x) <= 120 * scale && Math.abs(mouth.y - tip.y) <= 90 * scale) {
+          // Reuse the engine's bottle attachment, which requires exactly 180°.
+          bottle.rotation = Math.sign(bottle.rotation) * Math.PI;
+          return bottle;
+        }
+      }
+      return nativeHit.call(this, items);
+    };
+  }
+
+  function delayLeakParticles(outlet, main) {
+    const update = outlet.updateBubbleParticle;
+    let revealAt = 0;
+    outlet.updateBubbleParticle = function (delta) {
+      const objects = main.viewStack.eqChildren;
+      const checking = this.currentContainer?.name === "Flume" &&
+        objects.some(item => item.name === "HotTowel" && item.canHeat && item.currentContainer?.addedTowel) &&
+        !objects.some(item => item.name === "AlcoholBurner" && item.isBurning);
+      const now = performance.now();
+      revealAt = checking ? revealAt || now + 1000 : 0;
+      update.call(this, delta);
+      const bubbles = this.bubbleParticle;
+      if (!bubbles || bubbles.particleRemoved) return;
+      // The engine draws these sprites in the vessel, outside the particle controller.
+      for (const sprite of [bubbles.particle, bubbles.particle2, bubbles.particle3, bubbles.particle4]) {
+        if (sprite) sprite.renderable = now >= revealAt;
+      }
+    };
+  }
+
+  function setLiftHeight(platform, percent) {
+    platform.movePointingButton.setPercent(percent);
+    platform.movePointingButton.setBtnPosition();
+  }
+
+  function alignLift(burner, target) {
+    const platform = liftOf(burner);
+    if (!platform) return;
+    const scale = platform.getViewStack().scale.x;
+    const wick = burner.getLightOnPoint();
+    const rise = (wick.y - target.y) / scale - flameGap;
+    const sine = Math.max(Math.sin(liftRange.min), Math.min(Math.sin(liftRange.max),
+      Math.sin(platform.axle3.rotation) + rise / (2 * platform.l)));
+    platform.x += (target.x - wick.x) / scale;
+    setLiftHeight(platform, liftRange.max - Math.asin(sine));
+  }
+
   function calibrateScoop(spoon) {
     const finishScoop = spoon.getMedicineOver;
     spoon.getMedicineOver = function (takeFromBottle) {
@@ -339,9 +402,7 @@
       const rise = (drag.y - event.clientY) / drag.units;
       const sine = Math.min(Math.sin(liftRange.max), Math.max(Math.sin(liftRange.min), drag.sine + rise / (2 * platform.l)));
       const percent = liftRange.max - Math.asin(sine);
-      platform.setPercent(percent);
-      platform.movePointingButton.setPercent(percent);
-      platform.movePointingButton.setBtnPosition();
+      setLiftHeight(platform, percent);
     }, options);
 
     function stop(event) {
@@ -373,7 +434,12 @@
     let priorTemperature = null;
     let priorOxygen = null;
     let checkedForLeaks = null;
+    let leakStartedAt = null;
+    let leakFlowSeen = false;
     let bubbleUntil = 0;
+    let observedSpoon;
+    let spoonUntil = 0;
+    let preheatSince = null;
     let previousClamp = null;
     let previousVessel = null;
     let previousWet = false;
@@ -429,6 +495,7 @@
       const flumeOutlet = outlet && isFlume(outlet.currentContainer) && inWater(outlet) ? outlet : null;
       const wetOutlet = outlet && (inWater(outlet) || isBottle(outlet.currentContainer)) ? outlet : null;
       const towel = objects.find(item => item.name === "HotTowel" && item.currentContainer === tube && item.canHeat);
+      const spoon = objects.find(item => item.name === "LabSpoon");
       const warm = burners.filter(item => item.isBurning);
       const scale = main.viewStack.scale.x;
       const targets = tube && heatingPoints(tube);
@@ -454,11 +521,19 @@
       }
 
       const testingSeal = towel && flumeOutlet && placement.sealed && !warm.length;
-      if (testingSeal && gasFlow && checkedForLeaks !== outlet) {
+      if (testingSeal) {
+        leakStartedAt ??= now;
+        leakFlowSeen ||= gasFlow;
+      } else {
+        leakStartedAt = null;
+        leakFlowSeen = false;
+      }
+      const waitingForLeak = testingSeal && now - leakStartedAt < 1000;
+      if (testingSeal && !waitingForLeak && leakFlowSeen && checkedForLeaks !== outlet) {
         checkedForLeaks = outlet;
         bubbleUntil = now + 1800;
       }
-      const showingBubbles = testingSeal && (gasFlow || now < bubbleUntil);
+      const showingBubbles = testingSeal && !waitingForLeak && (gasFlow || now < bubbleUntil);
       leakBubbles.hidden = !showingBubbles;
       if (showingBubbles) {
         const tip = outlet.toGlobal(outlet.ropePoint?.[1] ?? {x: 133, y: 252});
@@ -500,11 +575,22 @@
       }
       const reagent = solidsSeen.get(tube)?.get("KMnO4") ?? 0;
       const charged = reagent > 1e-8;
+      if (spoon?.medicineAmount > 0 && !window.TweenMax?.isTweening(spoon)) {
+        if (observedSpoon !== spoon) {
+          observedSpoon = spoon;
+          spoonUntil = now + 2400;
+        }
+      } else if (!spoon?.medicineAmount) {
+        observedSpoon = null;
+        spoonUntil = 0;
+      }
       if (released && charged && placement.cotton && reagentAdded.has(tube) && !warm.length) {
         pass("load", {reagent, unit: "mol"});
       }
       if (released && observed && placement.clamped && !previousClamp && (!charged || !placement.cotton)) {
         error("load", "clamped-before-loading", "固定试管前，请先加入高锰酸钾并在试管口内侧放上棉花。");
+      } else if (released && observed && placement.clamped && !previousClamp && !placement.sealed) {
+        error("secure", "clamped-before-sealing", "固定试管前，请先塞紧带导管的橡胶塞。");
       }
       if (released) previousClamp = placement.clamped;
       const secured = charged && placement.clamped && placement.downward && placement.cotton && placement.sealed;
@@ -513,17 +599,15 @@
         priorTemperature = temperature;
         priorOxygen = source;
       }
-      if (released && secured) {
-        for (const burner of warm) {
-          if ((mode !== "guided" || liftOf(burner)) &&
-              flameBelow(burner.getLightOnPoint(), targets.preheat, scale, 58)) preheatedBurners.add(burner);
-        }
-      }
+      const atPreheat = released && secured && flumeOutlet && warm.find(burner =>
+        (mode !== "guided" || liftOf(burner)) && flameBelow(burner.getLightOnPoint(), targets.preheat, scale, 58));
+      preheatSince = atPreheat ? preheatSince ?? now : null;
+      if (atPreheat && now - preheatSince >= (mode === "guided" ? 1100 : 0)) preheatedBurners.add(atPreheat);
       const warming = temperature !== null && priorTemperature !== null && temperature - priorTemperature > .15;
       const oxygenReleased = priorOxygen !== null && source - priorOxygen > .015;
       const preheated = warm.some(burner => preheatedBurners.has(burner));
       const guidedHeater = warm.some(burner => liftOf(burner) && preheatedBurners.has(burner) && heatsReagent(burner));
-      if (released && heating && secured && (mode !== "guided" || guidedHeater) && (warming || oxygenReleased)) {
+      if (released && heating && secured && flumeOutlet && (mode !== "guided" || guidedHeater) && (warming || oxygenReleased)) {
         pass("heat", {preheated, ...(warming ? {temperature} : {sourceOxygen: source})});
       }
 
@@ -538,7 +622,7 @@
         if (collecting?.bottle !== bottle) {
           const inFlume = isFlume(bottle.currentContainer) || isFlume(bottle.parent);
           collecting = {bottle, waterAtEntry: water(bottle),
-            purged: heating && purgedOutlet === outlet && inverted && inFlume};
+            purged: warm.length > 0 && purgedOutlet === outlet && inverted && inFlume};
           if (observed && previousVessel !== bottle && !collecting.purged) {
             error("collect", "early-collection", "请把装满水的集气瓶倒置在水槽内，等加热排气后再接入导管。");
           }
@@ -577,6 +661,9 @@
         if (burner.isBurning && underTube) usedBurners.add(burner);
         if (previous && underTube && burner.isBurning && !secured && (!previous.burning || !previous.underTube)) {
           error("secure", "heat-before-setup", "开始加热时装置尚未准备好。请检查药品、棉花、试管朝向和气路。");
+        } else if (previous && underTube && burner.isBurning && secured && !wetOutlet && !collectedOutlet &&
+            (!previous.burning || !previous.underTube)) {
+          error("heat", "heat-before-immersion", "点灯前，请先把导管口浸入水槽。");
         } else if (previous && underTube && burner.isBurning && secured &&
             (!previous.burning || !previous.underTube) && !preheatedBurners.has(burner)) {
           error("heat", "skipped-preheat", "请先用外焰在试管中段预热，再移到有药品的一端集中加热。");
@@ -595,6 +682,9 @@
       onSample?.({
         leakObserved: checkedForLeaks === outlet && Boolean(outlet) && now >= bubbleUntil,
         leakBubbles: Boolean(showingBubbles),
+        spoonObservation: Boolean(spoon?.medicineAmount > 0 &&
+          (window.TweenMax?.isTweening(spoon) || now < spoonUntil)),
+        outletInWater: Boolean(flumeOutlet),
         preheated,
         purged: purgedOutlet === outlet && Boolean(outlet),
         loaded: charged,
@@ -602,6 +692,8 @@
         secured,
         heating,
         collectionWasEarly: Boolean(collecting && !collecting.purged),
+        collectionWater: collecting ? water(collecting.bottle) : null,
+        gasFlow,
         collected: Boolean(collectedOutlet),
         withdrawn: Boolean(withdrawnOutlet) || (stepId === "stop" && isDry(outlet)),
       });
@@ -628,5 +720,5 @@
     };
   }
 
-  window.LumenNB = Object.freeze({ fit, loadScene, observeRun, snapshot, checkpoint, heatingPoints, flameBelow, flameGap, liftOf, tubeTilt });
+  window.LumenNB = Object.freeze({ fit, loadScene, observeRun, snapshot, checkpoint, heatingPoints, flameBelow, alignLift, liftOf, tubeTilt });
 })();

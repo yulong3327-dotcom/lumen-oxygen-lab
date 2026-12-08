@@ -3,7 +3,7 @@
 (() => {
   const zone = document.querySelector("#lumen-canvas-zone");
   const canvas = () => document.querySelector("canvas");
-  const {heatingPoints, flameBelow, flameGap, liftOf, tubeTilt} = window.LumenNB;
+  const {heatingPoints, flameBelow, alignLift, liftOf, tubeTilt} = window.LumenNB;
   const position = (item, x = 0, y = 0) => item?.toGlobal?.({x, y});
   const center = (item, x = .5, y = .5) => {
     const bounds = item?.getBounds?.();
@@ -118,7 +118,7 @@
       ...place(main, towel, center(towel), center(tube, .5, .62)));
   }
 
-  function loadCue(main, items, scale) {
+  function loadCue(main, items, sample, scale) {
     const {tube, towel, outlet, plug, cotton, spoon, paper, chemical} = items;
     if (towel?.currentContainer === tube) {
       return drag("remove-towel", "移开热毛巾", ...remove(main, towel, center(towel), 310 * scale, 15 * scale));
@@ -126,13 +126,12 @@
     if (wet(outlet.currentContainer)) {
       return drag("raise-check-tube", "把导管口移出水面", ...remove(main, outlet, outletGrab(outlet), -330 * scale, -210 * scale));
     }
-    if (tube.currentPlug === plug) {
+    const amount = drugAmount(tube);
+    if (plug && tube.currentPlug === plug && (!(amount > 0) || !cottonIn(tube, cotton))) {
       return drag("open-tube", "拔下试管口的胶塞", ...remove(main, plug, center(plug.bg), 42 * scale, -340 * scale));
     }
-    const amount = drugAmount(tube);
-    if (spoon && window.TweenMax?.isTweening(spoon)) {
-      return wait("moving-powder", "观察药匙里的药品");
-    }
+    if (sample.spoonObservation) return {id: "observe-powder", kind: "observe",
+      text: "观察药匙中的高锰酸钾颗粒", focus: spoon?.getBounds?.()};
     if (paper?.ifPlugIn && paper.hitTube === tube && paper.medicineAmount === 0) {
       const mouth = tubeMouth(tube);
       const from = hitPoint(main, paper);
@@ -172,6 +171,7 @@
 
   function secureCue(main, items) {
     const {tube, clamp, plug} = items;
+    if (plug && tube.currentPlug !== plug) return plugCue(main, items);
     if (!supportOf(tube) && clamp) {
       const jaws = center(clamp.clamp ?? clamp, .5, .57);
       return drag("clamp-tube", "把试管拖进铁夹，固定在铁架台上",
@@ -199,40 +199,32 @@
       return drag("tilt-tube", "拖动铁夹的旋转手柄，让试管口略向下倾斜", from, target, focus);
     }
     dial?.hideButton();
-    if (tube.currentPlug !== plug && plug) return plugCue(main, items);
     return wait("check-setup", "观察试管口略向下倾斜，确认装置稳固");
   }
 
-  function collectStageCue(main, items, sample, scale) {
-    return heatCue(main, items, sample, scale) ?? collectCue(main, items, sample);
-  }
-
-  function heatCue(main, {burner, platform, tube}, sample, scale) {
-    const wick = burner.getLightOnPoint();
+  function heatCue(main, items, sample, scale) {
+    const {burner, platform, tube} = items;
+    if (!sample.outletInWater) {
+      return immerseCue(main, items, "vent-in-water", "先把导管口浸入水槽，再点燃酒精灯");
+    }
     if (!platform) return wait("find-lift", "从器材库添加升降台");
     if (!liftOf(burner)) {
       return drag("mount-burner", "把酒精灯放到升降台的台面上",
         ...place(main, burner, position(burner, 0, 110), position(platform.topUp, 0, -25), position(burner, 0, 45)));
     }
-    if (burner.isCovered()) {
-      return drag("uncap", "拿开酒精灯的灯帽", ...remove(main, burner.head, center(burner.head), 200 * scale, -85 * scale));
-    }
     const points = heatingPoints(tube);
     const target = sample.preheated ? points.reagent : points.preheat;
-    if (Math.abs(wick.x - target.x) > 38 * scale) {
-      const label = sample.preheated ? "拖动升降台底座，把火焰移到药品下方" : "拖动升降台底座，把酒精灯移到试管中段下方";
-      const grip = platform.lumenBaseGrip ?? platform;
-      return drag("slide-lift", label, ...remove(main, grip, center(grip), target.x - wick.x, 0));
+    const wick = burner.getLightOnPoint();
+    if (!flameBelow(wick, target, scale, 32)) {
+      alignLift(burner, target);
+      return wait("align-lamp", "升降台正在对准试管");
     }
-    if (!flameBelow(wick, target, scale, 38)) {
-      const knob = platform.rotateAxleControl;
-      const from = hitPoint(main, knob, position(knob));
-      const travel = target.y + flameGap * scale - wick.y;
-      const label = travel < 0 ? "向上拖升降台摇柄，使火焰外焰对准试管" : "向下拖升降台摇柄，给火焰外焰留出距离";
-      return drag("adjust-lift", label, from, offset(from, 0, travel), knob.getBounds());
+    if (burner.isCovered()) {
+      return drag("uncap", "拿开酒精灯的灯帽", ...remove(main, burner.head, center(burner.head), 230 * scale, 45 * scale));
     }
-    if (!burner.isBurning) return tap("ignite", "点按灯芯，用火柴点燃酒精灯", wick, burner.lightOnRef);
-    return null;
+    if (!burner.isBurning) return tap("ignite", "轻点灯芯，点燃酒精灯", wick, burner.lightOnRef);
+    return sample.preheated ? wait("heating", "观察药品受热，等导管开始排气") :
+      wait("preheating", "观察外焰预热试管中段");
   }
 
   function collectCue(main, {outlet, flume, bottles}, sample) {
@@ -241,7 +233,10 @@
       if (sample.collectionWasEarly) {
         return immerseCue(main, {outlet, flume}, "resume-purge", "把导管口移回水槽排气，等气泡连续冒出");
       }
-      return wait("collecting", "观察气体进入集气瓶，瓶内水位逐渐下降");
+      if (sample.collectionWater === null || sample.gasFlow || sample.heating) {
+        return wait("collecting", "导管已接入集气瓶，观察瓶内水位下降");
+      }
+      return wait("collecting-no-flow", "集气瓶内水位还未降到瓶口，请检查气路和加热位置");
     }
     const source = outletGrab(outlet);
     const tip = position(outlet.dripArea);
@@ -335,10 +330,10 @@
     if (scene === "test") return testCue(main, items, scale);
     const stages = {
       leak: () => leakCue(main, items, sample, scale),
-      load: () => loadCue(main, items, scale),
+      load: () => loadCue(main, items, sample, scale),
       secure: () => secureCue(main, items),
-      heat: () => heatCue(main, items, sample, scale) ?? wait("heating", "观察药品受热，等导管开始排气"),
-      collect: () => collectStageCue(main, items, sample, scale),
+      heat: () => heatCue(main, items, sample, scale),
+      collect: () => collectCue(main, items, sample),
       withdraw: () => stopCue(main, items, scale),
       stop: () => stopCue(main, items, scale),
     };
@@ -362,8 +357,9 @@
     const destination = screen(cue.destination);
     const visible = value => value &&
       value.x >= area.left && value.x <= area.right && value.y >= area.top && value.y <= area.bottom;
-    if (!visible(from) || document.elementFromPoint(from.x, from.y) !== canvas() ||
-        (cue.kind !== "tap" && !to)) {
+    if (cue.kind !== "observe" && !from) return wait(cue.id, cue.text + "。如有遮挡，可先移开其他器材");
+    if (cue.kind !== "observe" && (!visible(from) || document.elementFromPoint(from.x, from.y) !== canvas() ||
+        (cue.kind !== "tap" && !to))) {
       return wait(cue.id, cue.text);
     }
     if (destination && (!visible(to) || !visible(destination))) {
@@ -387,6 +383,7 @@
       const bottom = Math.min(area.bottom - 2, end.y + 7);
       if (right > left && bottom > top) focus = {left, top, width: right - left, height: bottom - top};
     }
+    if (cue.kind === "observe") return {...cue, focus};
     const preferLeft = (to?.x ?? from.x) < from.x;
     const leftRoom = Math.min(from.x, to?.x ?? from.x) - area.left;
     const rightRoom = area.right - Math.max(from.x, to?.x ?? from.x);
@@ -405,28 +402,17 @@
       event.preventDefault();
       event.stopImmediatePropagation();
     };
-    function allowed(x, y) {
-      if (!lastCue?.from) return false;
-      const rect = canvas().getBoundingClientRect();
-      const main = window.chemicalMain;
-      const mainPoint = p => new window.PIXI.Point((p.x - rect.left) * main.W / rect.width, (p.y - rect.top) * main.H / rect.height);
-      const hitTest = point => main.renderer.plugins.interaction.hitTest(mainPoint(point), main);
-      const target = hitTest(lastCue.from);
-      const actual = hitTest({x, y});
-      return Boolean(target && actual === target && Math.hypot(x - lastCue.from.x, y - lastCue.from.y) <= 30);
-    }
     const down = event => {
       if (isEquipmentCard(event.target)) return block(event);
       if (event.target !== canvas()) return;
-      if (pointers.size || !allowed(event.clientX, event.clientY)) return block(event);
+      if (pointers.size) return block(event);
       pointers.add(event.pointerId);
       if (lastCue) render(wait(lastCue.id, lastCue.text));
     };
     const nativeDown = event => {
       if (isEquipmentCard(event.target)) return block(event);
       if (event.target !== canvas()) return;
-      const point = event.changedTouches?.[0] ?? event;
-      if ((event.touches?.length ?? 1) > 1 || !allowed(point.clientX, point.clientY)) block(event);
+      if ((event.touches?.length ?? 1) > 1) block(event);
     };
     const nativeClick = event => {
       if (isEquipmentCard(event.target)) block(event);
