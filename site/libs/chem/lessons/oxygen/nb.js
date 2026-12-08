@@ -301,9 +301,12 @@
   function setupLiftControl(main, platform) {
     const canvas = main.canvas;
     const knob = platform.rotateAxleControl;
-    // Keep the carried burner above the platform sprites at every lift height.
-    platform.setChildIndex(platform.topUp, platform.children.length - 1);
+    const surface = platform.topUp;
     platform.setChildIndex(knob, platform.children.length - 1);
+    platform.setChildIndex(surface, platform.children.length - 1);
+    // The scene restores the lamp before the surface graphics. Dragging it back appends it.
+    const burner = surface.children.find(item => item.name === "AlcoholBurner");
+    if (burner) surface.setChildIndex(burner, surface.children.length - 1);
     const baseGrip = new window.PIXI.Graphics();
     baseGrip.beginFill(0xffffff, 0.001);
     baseGrip.drawRect(-158, 222, 310, 90);
