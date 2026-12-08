@@ -126,21 +126,19 @@
       return drag("remove-paper", "沿试管口抽出纸槽",
         from, offset(from, Math.cos(direction) * 550 * scale, Math.sin(direction) * 550 * scale), paper.getBounds());
     }
-    // Two native spoonfuls supply the gas needed to displace water in this virtual bottle.
-    if (amount < .03) {
+    if (!(amount > 0)) {
       if (paper?.medicineAmount > 0) {
         if (paper.ifPlugIn) return wait("empty-paper", "观察纸槽里的药品滑进试管");
         return drag("insert-paper", "把装有高锰酸钾的纸槽送入试管口",
           ...place(main, paper, position(paper, 142, -45), position(tube, 0, -227)));
       }
       if (!spoon || !chemical) return wait("restore-loading-tools", "请补齐高锰酸钾和药匙，或重置台面");
-      if (!chemical.isOpen && chemical.head) {
+      if (!(spoon.medicineAmount > 0) && !chemical.isOpen && chemical.head) {
         return drag("open-powder", "移开高锰酸钾试剂瓶的瓶塞",
           ...remove(main, chemical.head, center(chemical.head), 165 * scale, -105 * scale));
       }
       if (!(spoon?.medicineAmount > 0)) {
-        const label = amount ? "再用药匙取一份高锰酸钾" : "用药匙取少量高锰酸钾";
-        return drag("take-powder", label,
+        return drag("take-powder", "用药匙取少量高锰酸钾",
           ...place(main, spoon, position(spoon), center(chemical), position(spoon, 425, 0)));
       }
       if (paper) {

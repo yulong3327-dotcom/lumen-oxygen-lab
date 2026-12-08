@@ -58,6 +58,8 @@
     if (!Array.isArray(data.children)) throw new Error("NB 场景内容不完整");
 
     const { main, commands } = engine;
+    if (main.canvasProp) main.canvasProp.showVersion = false;
+    if (main.versionTxt) main.versionTxt.visible = false;
     const hasReagentBottle = data.children.some(item => item.name === "id_92");
     const hasSpoon = data.children.some(item => item.name === "LabSpoon");
     await waitFor(() => !main.isRestoring &&
