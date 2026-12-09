@@ -158,7 +158,8 @@
       const area = benchZone.getBoundingClientRect();
       const canvas = main.canvas.getBoundingClientRect();
       if (!area.width || !canvas.width) return;
-      const bound = item.getBounds();
+      // Attached paper extends past the tube; only the glass body must stay on the bench.
+      const bound = item.ifExistPaper && item.bg ? item.bg.getBounds() : item.getBounds();
       const left = (area.left + 6 - canvas.left) * main.W / canvas.width;
       const right = (area.right - 6 - canvas.left) * main.W / canvas.width;
       const top = (area.top + 6 - canvas.top) * main.H / canvas.height;
@@ -175,6 +176,9 @@
     };
     function scan() {
       if (main.isRestoring) return;
+      const layer = main.viewStack.eqLayer;
+      const stand = main.viewStack.eqChildren.find(item => item.name === "IronSupport");
+      if (stand?.parent === layer && layer.getChildIndex(stand) !== 0) layer.setChildIndex(stand, 0);
       for (const item of main.viewStack.eqChildren) {
         for (const object of [item, item.head]) {
           if (!object?.on || !object.parent || tracked.has(object)) continue;
@@ -330,18 +334,6 @@
     platform.movePointingButton.setBtnPosition();
   }
 
-  function alignLift(burner, target) {
-    const platform = liftOf(burner);
-    if (!platform) return;
-    const scale = platform.getViewStack().scale.x;
-    const wick = burner.getLightOnPoint();
-    const rise = (wick.y - target.y) / scale - flameGap;
-    const sine = Math.max(Math.sin(liftRange.min), Math.min(Math.sin(liftRange.max),
-      Math.sin(platform.axle3.rotation) + rise / (2 * platform.l)));
-    platform.x += (target.x - wick.x) / scale;
-    setLiftHeight(platform, liftRange.max - Math.asin(sine));
-  }
-
   function calibrateScoop(spoon) {
     const finishScoop = spoon.getMedicineOver;
     spoon.getMedicineOver = function (takeFromBottle) {
@@ -429,6 +421,9 @@
     let purgedOutlet = null;
     let collecting = null;
     let collectedOutlet = null;
+    let collectedBottle = null;
+    let lampExtinguished = false;
+    let insertedPaper = null;
     let withdrawnOutlet = null;
     let withdrawnWhileBurning = false;
     let priorTemperature = null;
@@ -496,6 +491,8 @@
       const wetOutlet = outlet && (inWater(outlet) || isBottle(outlet.currentContainer)) ? outlet : null;
       const towel = objects.find(item => item.name === "HotTowel" && item.currentContainer === tube && item.canHeat);
       const spoon = objects.find(item => item.name === "LabSpoon");
+      const paper = objects.find(item => item.name === "PaperChannel");
+      const reagentBottle = objects.find(item => item.medConfData?.chemical === "KMnO4");
       const warm = burners.filter(item => item.isBurning);
       const scale = main.viewStack.scale.x;
       const targets = tube && heatingPoints(tube);
@@ -510,7 +507,11 @@
       if (!observed && resume && outlet) {
         if (resume.sample.leakObserved) checkedForLeaks = outlet;
         if (resume.sample.purged) purgedOutlet = outlet;
-        if (resume.sample.collected) collectedOutlet = outlet;
+        if (resume.sample.collected) {
+          collectedOutlet = outlet;
+          collectedBottle = bottles.find(item => item.uuid === resume.sample.collectedBottleId);
+        }
+        lampExtinguished = Boolean(resume.sample.lampExtinguished);
         if (resume.sample.withdrawn) {
           withdrawnOutlet = outlet;
           withdrawnWhileBurning = true;
@@ -547,6 +548,14 @@
         pass("leak", {observedBubbles: true, returnedToBench: true});
       }
 
+      if (released && paper?.ifPlugIn && paper.hitTube === tube && paper !== insertedPaper) {
+        insertedPaper = paper;
+        if (Math.abs(Math.cos(tube.rotation)) >= .10) {
+          error("load", "tube-not-horizontal", "装药前先将试管横放，再将纸槽送到管底。");
+        }
+      } else if (!paper?.ifPlugIn) {
+        insertedPaper = null;
+      }
       if (tube) {
         const solids = new Map();
         for (const material of Object.values(tube.medicineData?.solidAry ?? {})) {
@@ -584,7 +593,8 @@
         observedSpoon = null;
         spoonUntil = 0;
       }
-      if (released && charged && placement.cotton && reagentAdded.has(tube) && !warm.length) {
+      if (released && charged && placement.cotton && reagentAdded.has(tube) && !warm.length &&
+          (mode !== "guided" || (!paper?.ifPlugIn && Math.cos(tube.rotation) >= .995 && !reagentBottle?.isOpen))) {
         pass("load", {reagent, unit: "mol"});
       }
       if (released && observed && placement.clamped && !previousClamp && (!charged || !placement.cotton)) {
@@ -602,7 +612,7 @@
       const atPreheat = released && secured && flumeOutlet && warm.find(burner =>
         (mode !== "guided" || liftOf(burner)) && flameBelow(burner.getLightOnPoint(), targets.preheat, scale, 58));
       preheatSince = atPreheat ? preheatSince ?? now : null;
-      if (atPreheat && now - preheatSince >= (mode === "guided" ? 1100 : 0)) preheatedBurners.add(atPreheat);
+      if (atPreheat && now - preheatSince >= (mode === "guided" ? 2400 : 700)) preheatedBurners.add(atPreheat);
       const warming = temperature !== null && priorTemperature !== null && temperature - priorTemperature > .15;
       const oxygenReleased = priorOxygen !== null && source - priorOxygen > .015;
       const preheated = warm.some(burner => preheatedBurners.has(burner));
@@ -629,6 +639,7 @@
         }
         if (collecting.purged && collecting.waterAtEntry - water(bottle) > .01 && density(bottle) > .9 && water(bottle) < 2) {
           collectedOutlet = outlet;
+          collectedBottle = bottle;
           pass("collect", {oxygen: density(bottle), water: water(bottle)});
         }
       } else if (!isBottle(bottle)) {
@@ -642,8 +653,12 @@
         previousWet = Boolean(wetOutlet);
       }
 
-      if (stepId === "withdraw" && wetOutlet && bottles.some(item => density(item) > .9 && water(item) < 2)) {
-        collectedOutlet ??= wetOutlet;
+      if (stepId === "withdraw" && wetOutlet) {
+        collectedBottle ??= bottles.find(item => density(item) > .9 && water(item) < 2);
+        if (collectedBottle) collectedOutlet ??= wetOutlet;
+      }
+      if (stepId === "stop" && !collectedBottle) {
+        collectedBottle = bottles.find(item => density(item) > .9 && water(item) < 2);
       }
       if (released && isDry(collectedOutlet) && withdrawnOutlet !== collectedOutlet) {
         withdrawnOutlet = collectedOutlet;
@@ -673,11 +688,16 @@
           if (previous?.burning) error("stop", "heat-first", "熄灯时导管仍在水中。收尾时应先移出导管，再熄灭酒精灯。");
         } else if (released && burner.isCovered() && ((withdrawnWhileBurning && isDry(withdrawnOutlet)) ||
             (stepId === "stop" && isDry(outlet)))) {
-          pass("stop");
+          lampExtinguished = true;
         } else if (previous?.burning && !collectedOutlet) {
           error("stop", "early-stop", "集气尚未完成，请在集气结束并移出导管后再熄灯。");
         }
       }
+
+      const storedBottle = collectedBottle && collectedBottle.isCoverGS &&
+        collectedBottle.children.some(item => item.name === "GlassSheet") &&
+        collectedBottle.parent === main.viewStack.eqLayer && Math.cos(collectedBottle.rotation) >= .995;
+      if (released && lampExtinguished && storedBottle && !warm.length) pass("stop", {storedBottle: true});
 
       onSample?.({
         leakObserved: checkedForLeaks === outlet && Boolean(outlet) && now >= bubbleUntil,
@@ -695,6 +715,8 @@
         collectionWater: collecting ? water(collecting.bottle) : null,
         gasFlow,
         collected: Boolean(collectedOutlet),
+        collectedBottleId: collectedBottle?.uuid,
+        lampExtinguished,
         withdrawn: Boolean(withdrawnOutlet) || (stepId === "stop" && isDry(outlet)),
       });
       observed = true;
@@ -720,5 +742,5 @@
     };
   }
 
-  window.LumenNB = Object.freeze({ fit, loadScene, observeRun, snapshot, checkpoint, heatingPoints, flameBelow, alignLift, liftOf, tubeTilt });
+  window.LumenNB = Object.freeze({ fit, loadScene, observeRun, snapshot, checkpoint, heatingPoints, flameBelow, flameGap, liftOf, tubeTilt });
 })();

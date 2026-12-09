@@ -8,7 +8,7 @@
     {id: "heat", short: "点", title: "点灯、预热"},
     {id: "collect", short: "收", title: "排水集气"},
     {id: "withdraw", short: "离", title: "移出导管"},
-    {id: "stop", short: "熄", title: "熄灭酒精灯"},
+    {id: "stop", short: "熄", title: "熄灯并放好氧气瓶"},
   ];
   const stepIds = new Set(steps.map(step => step.id));
   const transfer = {

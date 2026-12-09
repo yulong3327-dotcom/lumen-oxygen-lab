@@ -3,7 +3,7 @@
 (() => {
   const zone = document.querySelector("#lumen-canvas-zone");
   const canvas = () => document.querySelector("canvas");
-  const {heatingPoints, flameBelow, alignLift, liftOf, tubeTilt} = window.LumenNB;
+  const {heatingPoints, flameBelow, flameGap, liftOf, tubeTilt} = window.LumenNB;
   const position = (item, x = 0, y = 0) => item?.toGlobal?.({x, y});
   const center = (item, x = .5, y = .5) => {
     const bounds = item?.getBounds?.();
@@ -79,6 +79,22 @@
   const outletGrab = outlet => position(outlet, 12, 162);
 
   const tubeMouth = tube => tube.getPutMedicinePoint();
+  const upright = item => Math.cos(item.rotation) >= .995;
+  const horizontal = item => Math.abs(Math.cos(item.rotation)) < .10;
+  function rotateCue(main, item, target, id, text) {
+    const dial = item.rotateSpriteIcon;
+    if (!dial) return wait(id, text);
+    dial.showButton();
+    const handle = position(dial.button);
+    const pivot = position(item, dial.centerPosition.x, dial.centerPosition.y);
+    const delta = Math.atan2(Math.sin(target - item.rotation), Math.cos(target - item.rotation));
+    const dx = handle.x - pivot.x;
+    const dy = handle.y - pivot.y;
+    const end = point(pivot.x + dx * Math.cos(delta) - dy * Math.sin(delta),
+      pivot.y + dx * Math.sin(delta) + dy * Math.cos(delta));
+    return drag(id, text, hitPoint(main, dial.button, handle), end, dial.button.getBounds());
+  }
+
   const cottonIn = (tube, cotton) => cotton?.currentContainer === tube || cotton?.parent === tube || tube.addCotton;
   const drugAmount = tube => tube.medicineData?.solidAry?.KMnO4?.getMol?.() ?? 0;
   const supportOf = item => {
@@ -132,7 +148,17 @@
     }
     if (sample.spoonObservation) return {id: "observe-powder", kind: "observe",
       text: "观察药匙中的高锰酸钾颗粒", focus: spoon?.getBounds?.()};
-    if (paper?.ifPlugIn && paper.hitTube === tube && paper.medicineAmount === 0) {
+    if (chemical?.isOpen && chemical.head && (spoon?.medicineAmount > 0 || paper?.medicineAmount > 0 || amount > 0)) {
+      return drag("close-powder", "盖回高锰酸钾试剂瓶的瓶塞",
+        ...place(main, chemical.head, center(chemical.head), position(chemical, chemical.headArea.x, chemical.headArea.y)));
+    }
+    if (paper?.ifPlugIn && paper.hitTube === tube) {
+      if (paper.parent !== tube) return wait("seat-paper", "等待纸槽伸到试管底部");
+      if (paper.medicineAmount > 0 || !upright(tube)) {
+        if (upright(tube)) return wait("empty-paper", "观察高锰酸钾落到试管底部");
+        return rotateCue(main, tube, 0, "stand-tube", "转动试管手柄，把试管慢慢立起来，让药品落到管底");
+      }
+      tube.rotateSpriteIcon?.hideButton();
       const mouth = tubeMouth(tube);
       const from = hitPoint(main, paper);
       const base = position(tube, 0, 265);
@@ -142,7 +168,10 @@
     }
     if (!(amount > 0)) {
       if (paper?.medicineAmount > 0) {
-        if (paper.ifPlugIn) return wait("empty-paper", "观察纸槽里的药品滑进试管");
+        if (!horizontal(tube)) {
+          return rotateCue(main, tube, Math.PI / 2, "lay-tube", "转动试管手柄，把试管横放");
+        }
+        tube.rotateSpriteIcon?.hideButton();
         return drag("insert-paper", "握住纸槽，把装有药品的一端送到试管口",
           ...place(main, paper, paper.getSpoonPourInfo().p0, position(tube, 0, -227), position(paper, 490, -20)));
       }
@@ -215,14 +244,28 @@
     const points = heatingPoints(tube);
     const target = sample.preheated ? points.reagent : points.preheat;
     const wick = burner.getLightOnPoint();
+    const dx = target.x - wick.x;
+    const dy = target.y + flameGap * scale - wick.y;
+    if (Math.abs(dx) > 32 * scale) {
+      const grip = position(platform, 0, 283);
+      const from = hitPoint(main, platform.lumenBaseGrip, grip) ?? hitPoint(main, platform, grip);
+      return drag(sample.preheated ? "heat-reagent" : "position-preheat",
+        sample.preheated ? "拖动升降台底座，把外焰移到有药品的一端" : "拖动升降台底座，把灯芯对准试管中段",
+        from, offset(from, dx, 0), platform.lumenBaseGrip.getBounds());
+    }
     if (!flameBelow(wick, target, scale, 32)) {
-      alignLift(burner, target);
-      return wait("align-lamp", "升降台正在对准试管");
+      const knob = platform.rotateAxleControl;
+      const from = hitPoint(main, knob, position(knob));
+      return drag("align-height", "上下拖动升降台旋钮，让外焰对准试管",
+        from, offset(from, 0, dy), knob.getBounds());
     }
     if (burner.isCovered()) {
       return drag("uncap", "拿开酒精灯的灯帽", ...remove(main, burner.head, center(burner.head), 230 * scale, 45 * scale));
     }
-    if (!burner.isBurning) return tap("ignite", "轻点灯芯，点燃酒精灯", wick, burner.lightOnRef);
+    if (!burner.isBurning) {
+      const ignition = hitPoint(main, burner.lightOnRef, wick);
+      return tap("ignite", "轻点灯芯，点燃酒精灯", ignition, burner.lightOnRef);
+    }
     return sample.preheated ? wait("heating", "观察药品受热，等导管开始排气") :
       wait("preheating", "观察外焰预热试管中段");
   }
@@ -262,6 +305,31 @@
         ...place(main, cap, position(cap), seat, center(cap)));
     }
     return null;
+  }
+
+  function storeBottleCue(main, bottle, plate, flume, scale) {
+    if (!bottle || !plate) return wait("need-glass-sheet", "取一片玻璃片盖住集气瓶");
+    const mouth = position(bottle, 112, 5);
+    if (plate.parent !== bottle || !bottle.isCoverGS) {
+      return drag("cover-bottle", "用玻璃片盖严水中的集气瓶口",
+        ...place(main, plate, position(plate, 155, 12), mouth, position(plate, 155, 12)));
+    }
+    if (wet(bottle.currentContainer) || wet(bottle.parent)) {
+      const grip = position(bottle, 112, 185);
+      const from = hitPoint(main, bottle, grip);
+      const bounds = flume?.getBounds();
+      const roomRight = zone.getBoundingClientRect().right / canvas().getBoundingClientRect().width * main.W;
+      const dx = bounds && roomRight - (bounds.x + bounds.width) > 320 * scale
+        ? bounds.x + bounds.width + 190 * scale - grip.x
+        : bounds.x - 190 * scale - grip.x;
+      return drag("lift-bottle", "把盖好的集气瓶举出水槽，移到旁边台面",
+        from, offset(from, dx, -320 * scale), bottle.getBounds());
+    }
+    if (!upright(bottle)) {
+      return rotateCue(main, bottle, 0, "upright-bottle", "转动集气瓶手柄，把盖好的氧气瓶正放在台面上");
+    }
+    bottle.rotateSpriteIcon?.hideButton();
+    return wait("stored-bottle", "已将盖好的氧气瓶正放在台面上");
   }
 
   function testCue(main, {bottles, plate, stick, burner, match, matchStick}, scale) {
@@ -335,7 +403,8 @@
       heat: () => heatCue(main, items, sample, scale),
       collect: () => collectCue(main, items, sample),
       withdraw: () => stopCue(main, items, scale),
-      stop: () => stopCue(main, items, scale),
+      stop: () => stopCue(main, items, scale) ?? storeBottleCue(main,
+        items.bottles.find(item => item.uuid === sample.collectedBottleId) ?? items.bottles.find(item => gas(item) > .4), items.plate, items.flume, scale),
     };
     const isFullRun = scene === "prepared" || scene === "equipment";
     const step = isFullRun ? Object.keys(stages).find(id => evidence(id)?.result !== "pass") : scene;
