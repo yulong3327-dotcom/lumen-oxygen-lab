@@ -3,7 +3,7 @@
 (() => {
   const zone = document.querySelector("#lumen-canvas-zone");
   const canvas = () => document.querySelector("canvas");
-  const {heatingPoints, flameBelow, flameGap, liftOf, tubeTilt} = window.LumenNB;
+  const {heatingPoints, flameBelow, flameGap, liftOf, tubeTilt, preheatReversalsRequired} = window.LumenNB;
   const position = (item, x = 0, y = 0) => item?.toGlobal?.({x, y});
   const center = (item, x = .5, y = .5) => {
     const bounds = item?.getBounds?.();
@@ -242,22 +242,24 @@
         ...place(main, burner, position(burner, 0, 110), position(platform.topUp, 0, -25), position(burner, 0, 45)));
     }
     const points = heatingPoints(tube);
-    const target = sample.preheated ? points.reagent : points.preheat;
+    const preheating = !sample.preheated;
     const wick = burner.getLightOnPoint();
-    const dx = target.x - wick.x;
-    const dy = target.y + flameGap * scale - wick.y;
-    if (Math.abs(dx) > 32 * scale) {
-      const grip = position(platform, 0, 283);
-      const from = hitPoint(main, platform.lumenBaseGrip, grip) ?? hitPoint(main, platform, grip);
-      return drag(sample.preheated ? "heat-reagent" : "position-preheat",
-        sample.preheated ? "拖动升降台底座，把外焰移到有药品的一端" : "拖动升降台底座，把灯芯对准试管中段",
-        from, offset(from, dx, 0), platform.lumenBaseGrip.getBounds());
-    }
-    if (!flameBelow(wick, target, scale, 32)) {
-      const knob = platform.rotateAxleControl;
-      const from = hitPoint(main, knob, position(knob));
-      return drag("align-height", "上下拖动升降台旋钮，让外焰对准试管",
-        from, offset(from, 0, dy), knob.getBounds());
+    if (!preheating) {
+      const target = points.reagent;
+      const dx = target.x - wick.x;
+      const dy = target.y + flameGap * scale - wick.y;
+      if (!flameBelow(wick, target, scale, 32, 36)) {
+        if (Math.abs(dx) > 32 * scale) {
+          const grip = position(platform, 0, 283);
+          const from = hitPoint(main, platform.lumenBaseGrip, grip) ?? hitPoint(main, platform, grip);
+          return drag("heat-reagent", "拖动升降台底座，让外焰对准高锰酸钾",
+            from, offset(from, dx, 0), platform.lumenBaseGrip.getBounds());
+        }
+        const knob = platform.rotateAxleControl;
+        const from = hitPoint(main, knob, position(knob));
+        return drag("align-height", "上下拖动升降台旋钮，让外焰对准高锰酸钾",
+          from, offset(from, 0, dy), knob.getBounds());
+      }
     }
     if (burner.isCovered()) {
       return drag("uncap", "拿开酒精灯的灯帽", ...remove(main, burner.head, center(burner.head), 230 * scale, 45 * scale));
@@ -266,8 +268,16 @@
       const ignition = hitPoint(main, burner.lightOnRef, wick);
       return tap("ignite", "轻点灯芯，点燃酒精灯", ignition, burner.lightOnRef);
     }
-    return sample.preheated ? wait("heating", "观察药品受热，等导管开始排气") :
-      wait("preheating", "观察外焰预热试管中段");
+    if (preheating) {
+      const grip = position(platform, 0, 283);
+      const from = hitPoint(main, platform.lumenBaseGrip, grip) ?? hitPoint(main, platform, grip);
+      const reversals = sample.preheatReversalCount ?? 0;
+      const directionToMiddle = Math.sign(points.preheat.x - points.reagent.x) || 1;
+      const direction = sample.preheatDirection ? -sample.preheatDirection : directionToMiddle;
+      return drag("preheat-sweep", `左右拖动升降台来回预热（还需${preheatReversalsRequired - reversals}次换向）`,
+        from, offset(from, direction * 180 * scale, 0), platform.lumenBaseGrip.getBounds());
+    }
+    return wait("heating", "观察药品受热，等导管开始排气");
   }
 
   function collectCue(main, {outlet, flume, bottles}, sample) {

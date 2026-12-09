@@ -21,6 +21,7 @@
   const flameGap = 140;
   const liftRange = {min: .05, max: 1.05};
   const liftStart = .46;
+  const preheatReversalsRequired = 3;
   const tubeTilt = 95 * Math.PI / 180;
   const benchZone = document.querySelector("#lumen-canvas-zone");
   const leakBubbles = document.createElement("div");
@@ -280,9 +281,9 @@
     return {preheat: tube.toGlobal({x: 40, y: -85}), reagent};
   }
 
-  function flameBelow(wick, target, scale, tolerance) {
+  function flameBelow(wick, target, scale, tolerance, verticalTolerance = 36) {
     return Math.abs(wick.x - target.x) <= tolerance * scale &&
-      Math.abs(wick.y - target.y - flameGap * scale) <= 36 * scale;
+      Math.abs(wick.y - target.y - flameGap * scale) <= verticalTolerance * scale;
   }
 
   function liftOf(burner) {
@@ -332,6 +333,32 @@
   function setLiftHeight(platform, percent) {
     platform.movePointingButton.setPercent(percent);
     platform.movePointingButton.setBtnPosition();
+  }
+
+  function positionLiftUnderReagent(tube, burner, platform) {
+    const target = heatingPoints(tube).reagent;
+    const scale = runtime().main.viewStack.scale.x;
+    const steps = 40;
+    let bestPercent = liftStart;
+    let closest = Infinity;
+    for (let index = 0; index <= steps; index++) {
+      const percent = liftRange.min + (liftRange.max - liftRange.min) * index / steps;
+      setLiftHeight(platform, percent);
+      const wick = burner.getLightOnPoint();
+      const distance = Math.abs(wick.y - target.y - flameGap * scale);
+      if (distance < closest) {
+        closest = distance;
+        bestPercent = percent;
+      }
+    }
+    setLiftHeight(platform, bestPercent);
+
+    const wick = burner.getLightOnPoint();
+    const origin = platform.toGlobal({x: 0, y: 0});
+    platform.position.copy(platform.parent.toLocal({
+      x: origin.x + target.x - wick.x,
+      y: origin.y,
+    }));
   }
 
   function calibrateScoop(spoon) {
@@ -415,6 +442,8 @@
     const solidsSeen = new WeakMap();
     const reagentAdded = new WeakSet();
     const preheatedBurners = new WeakSet();
+    const preheatMotion = new WeakMap();
+    const heatingPositioned = new WeakSet();
     const pointers = new Set();
     let observing = true;
     let ventingSince = null;
@@ -434,7 +463,6 @@
     let bubbleUntil = 0;
     let observedSpoon;
     let spoonUntil = 0;
-    let preheatSince = null;
     let previousClamp = null;
     let previousVessel = null;
     let previousWet = false;
@@ -605,14 +633,49 @@
       if (released) previousClamp = placement.clamped;
       const secured = charged && placement.clamped && placement.downward && placement.cotton && placement.sealed;
       if (released && secured) pass("secure", placement);
+      if (!resume && released && secured && completed.has("secure")) {
+        for (const burner of burners) {
+          const platform = liftOf(burner);
+          if (!platform || heatingPositioned.has(burner)) continue;
+          positionLiftUnderReagent(tube, burner, platform);
+          heatingPositioned.add(burner);
+        }
+      }
       if (!warm.length) {
         priorTemperature = temperature;
         priorOxygen = source;
       }
-      const atPreheat = released && secured && flumeOutlet && warm.find(burner =>
-        (mode !== "guided" || liftOf(burner)) && flameBelow(burner.getLightOnPoint(), targets.preheat, scale, 58));
-      preheatSince = atPreheat ? preheatSince ?? now : null;
-      if (atPreheat && now - preheatSince >= (mode === "guided" ? 2400 : 700)) preheatedBurners.add(atPreheat);
+      let preheatReversalCount = 0;
+      let preheatDirection = 0;
+      for (const burner of warm) {
+        const platform = liftOf(burner);
+        const x = platform?.toGlobal({x: 0, y: 0}).x;
+        let motion = preheatMotion.get(burner);
+        if (!platform) {
+          preheatMotion.delete(burner);
+          continue;
+        }
+        if (!motion || !burnersSeen.get(burner)?.burning) {
+          motion = {x, direction: 0, distance: 0, reversals: 0};
+          preheatMotion.set(burner, motion);
+        }
+        if (!released && secured && flumeOutlet) {
+          const delta = x - motion.x;
+          if (Math.abs(delta) >= 2 * scale) {
+            const direction = Math.sign(delta);
+            if (motion.direction && direction !== motion.direction) {
+              if (motion.distance >= 45 * scale) motion.reversals++;
+              motion.distance = 0;
+            }
+            motion.direction = direction;
+            motion.distance += Math.abs(delta);
+          }
+        }
+        motion.x = x;
+        preheatReversalCount = Math.max(preheatReversalCount, motion.reversals);
+        preheatDirection ||= motion.direction;
+        if (motion.reversals >= preheatReversalsRequired) preheatedBurners.add(burner);
+      }
       const warming = temperature !== null && priorTemperature !== null && temperature - priorTemperature > .15;
       const oxygenReleased = priorOxygen !== null && source - priorOxygen > .015;
       const preheated = warm.some(burner => preheatedBurners.has(burner));
@@ -706,6 +769,8 @@
           (window.TweenMax?.isTweening(spoon) || now < spoonUntil)),
         outletInWater: Boolean(flumeOutlet),
         preheated,
+        preheatReversalCount,
+        preheatDirection,
         purged: purgedOutlet === outlet && Boolean(outlet),
         loaded: charged,
         cotton: placement.cotton,
@@ -742,5 +807,5 @@
     };
   }
 
-  window.LumenNB = Object.freeze({ fit, loadScene, observeRun, snapshot, checkpoint, heatingPoints, flameBelow, flameGap, liftOf, tubeTilt });
+  window.LumenNB = Object.freeze({ fit, loadScene, observeRun, snapshot, checkpoint, heatingPoints, flameBelow, flameGap, liftOf, tubeTilt, preheatReversalsRequired });
 })();
