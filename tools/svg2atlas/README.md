@@ -15,3 +15,9 @@ node tools/svg2atlas/generate-2p5d-assets.mjs
 
 - `reference-iron-support.html`：铁架台正视 SVG
 - `reference-lab-photo.png`：2.5D 器材参考图
+
+Round 2 (remaining oxygen gear + amber KMnO₄ bottle):
+
+```bash
+node tools/svg2atlas/generate-2p5d-round2.mjs
+```
