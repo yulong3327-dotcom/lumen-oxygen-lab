@@ -1,0 +1,40 @@
+{
+  "equipment": {
+    "file": "scene-equipment.json",
+    "targets": {
+      "test-tube": {
+        "name": "试管",
+        "nb": "BigTestTube"
+      },
+      "water-trough": {
+        "name": "水槽",
+        "nb": "Flume"
+      },
+      "support-stand": {
+        "name": "铁架台",
+        "nb": "IronSupport"
+      },
+      "lab-jack": {
+        "name": "升降台",
+        "nb": "ElevatorPlatform"
+      },
+      "scoop": {
+        "name": "药匙",
+        "nb": "LabSpoon"
+      }
+    }
+  },
+  "stop": {
+    "file": "scene-extinguish.json",
+    "targets": {
+      "gas-bottle": {
+        "name": "集气瓶",
+        "nb": "GasCollectingBottle"
+      },
+      "glass-outlet": {
+        "name": "玻璃导管",
+        "nb": "GasTailGlassCatheter"
+      }
+    }
+  }
+}

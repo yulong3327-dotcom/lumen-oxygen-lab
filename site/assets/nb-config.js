@@ -1,5 +1,4 @@
 window.__nb_domain = {
-  userLoginApi: 'https://passport.nobook.com/v5/login/username',
   passportUrl: 'https://passport.nobook.com',
   baseUrl: 'https://www.nobook.com',
   accountUrl: 'https://account.nobook.com',
@@ -49,11 +48,6 @@ window.__nb_sensors = {
   project: 'nobook_prod'
 };
 
-// 离线关闭 Howxm，避免 sdk-body JSON.parse(undefined)
-window.__nb_howxm = {
-  appId: ''
-};
-
 window.__nb_sentry = {
   enabled: false
 };
@@ -62,7 +56,6 @@ window.__nb_resolution = '';
 
 window.__nb_hideNBElement = '';
 window.__nb_hideUserPopver = '';
-window.__nb_hideLoginRegister = '';
 window.__nb_vipEndTip = '';
 window.__nb_noWebTip = '';
 window.__nb_loginEndTip = '';
@@ -84,6 +77,10 @@ try {
     alert('注意,已启用自定义环境变量,原有环境变量会被覆盖!');
   }
 } catch (err) { }
+
+// 旧版 Umi 页眉按此设置隐藏登录和注册入口。
+window.__nb_hideLoginRegister = true;
+
 window.__vip_rate_limit_config = {
       VIP_RATE_LIMIT_URL: 'https://storage-backend.nobook.com/experiment/v1/Play'
 };

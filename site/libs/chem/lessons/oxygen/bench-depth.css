@@ -1,0 +1,17 @@
+.lumen-oxygen .lumen-bench-lighting {
+  position: absolute;
+  z-index: -1;
+  inset: var(--bench-top) 12px var(--bench-bottom);
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 0 0 14px 14px;
+}
+
+.lumen-bench-lighting span {
+  position: absolute;
+  inset: 0 auto auto 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 48% 39%, #3754717a, #3e5b7633 42%, transparent 68%),
+    radial-gradient(ellipse at 57% 64%, #eff8ffae, #c2d7ef52 52%, transparent 72%);
+}

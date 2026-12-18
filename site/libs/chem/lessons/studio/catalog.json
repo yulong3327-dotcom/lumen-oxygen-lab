@@ -1,0 +1,199 @@
+{
+  "version": 1,
+  "lessons": [
+    {
+      "id": "practice-lab-containers",
+      "title": "认识实验容器",
+      "objective": "辨认试管和水槽，理解它们的用途。",
+      "scene": "equipment",
+      "sceneFile": "scene-equipment.json",
+      "steps": [
+        {
+          "kind": "select-equipment",
+          "target": "test-tube",
+          "prompt": "点击适合盛放少量试剂的细长玻璃容器。",
+          "options": [],
+          "answer": -1,
+          "feedback": "这是试管。试管适合盛放少量试剂。",
+          "nbTarget": "BigTestTube"
+        },
+        {
+          "kind": "select-equipment",
+          "target": "water-trough",
+          "prompt": "点击为排水集气提供水环境的宽口容器。",
+          "options": [],
+          "answer": -1,
+          "feedback": "这是水槽。排水集气时，水槽提供水环境。",
+          "nbTarget": "Flume"
+        },
+        {
+          "kind": "choice",
+          "target": "",
+          "prompt": "哪一项正确区分这两件器材的用途？",
+          "options": [
+            "试管盛放少量试剂，水槽盛水",
+            "水槽分装试剂，试管供集气瓶浸入",
+            "两者都用来密闭收集气体"
+          ],
+          "answer": 0,
+          "feedback": "试管适合盛放少量试剂，水槽用于盛水。"
+        }
+      ]
+    },
+    {
+      "id": "practice-gas-collection-tools",
+      "title": "认识集气器材",
+      "objective": "辨认集气瓶和玻璃导管，区分它们的用途。",
+      "scene": "stop",
+      "sceneFile": "scene-extinguish.json",
+      "steps": [
+        {
+          "kind": "select-equipment",
+          "target": "gas-bottle",
+          "prompt": "点击台面上用于收集气体的玻璃容器。",
+          "options": [],
+          "answer": -1,
+          "feedback": "这是集气瓶。它用来收集气体。",
+          "nbTarget": "GasCollectingBottle"
+        },
+        {
+          "kind": "select-equipment",
+          "target": "glass-outlet",
+          "prompt": "点击水槽附近用来引导气体的硬质玻璃管。",
+          "options": [],
+          "answer": -1,
+          "feedback": "这是玻璃导管。它为气体提供流动通道。",
+          "nbTarget": "GasTailGlassCatheter"
+        },
+        {
+          "kind": "choice",
+          "target": "",
+          "prompt": "玻璃导管和集气瓶分别起什么作用？",
+          "options": [
+            "都用于盛放试剂",
+            "导管引导气体流动，集气瓶收集气体",
+            "导管储存气体，集气瓶只提供通道"
+          ],
+          "answer": 1,
+          "feedback": "玻璃导管负责输送，集气瓶负责收集。"
+        }
+      ]
+    },
+    {
+      "id": "practice-lab-preparation",
+      "title": "实验准备：固定、调高与取药",
+      "objective": "根据用途辨认铁架台、升降台和药匙，并选出实验准备时合适的器材搭配。",
+      "scene": "equipment",
+      "sceneFile": "scene-equipment.json",
+      "steps": [
+        {
+          "kind": "select-equipment",
+          "target": "support-stand",
+          "prompt": "点击可安装铁夹、用来固定试管的器材。",
+          "options": [],
+          "answer": -1,
+          "feedback": "这是铁架台。铁夹装在立杆上，可以夹持试管。",
+          "nbTarget": "IronSupport"
+        },
+        {
+          "kind": "select-equipment",
+          "target": "lab-jack",
+          "prompt": "点击能调节台面高度、用来托住器材的底座。",
+          "options": [],
+          "answer": -1,
+          "feedback": "这是升降台。转动旋钮可以升高或降低台面。",
+          "nbTarget": "ElevatorPlatform"
+        },
+        {
+          "kind": "select-equipment",
+          "target": "scoop",
+          "prompt": "点击适合从药品瓶里取少量粉末状固体的工具。",
+          "options": [],
+          "answer": -1,
+          "feedback": "这是药匙。它适合取用少量粉末状或小颗粒状的固体。",
+          "nbTarget": "LabSpoon"
+        },
+        {
+          "kind": "choice",
+          "target": "",
+          "prompt": "你要固定试管，并单独调节它下方器材的高度。哪种搭配合适？",
+          "options": [
+            "用升降台夹住试管，用铁架台盛水",
+            "用铁架台上的铁夹固定试管，用升降台托住下方器材",
+            "把试管靠在水槽边，用药匙垫高下方器材"
+          ],
+          "answer": 1,
+          "feedback": "铁架台和铁夹负责固定试管，升降台负责调节下方器材的高度。"
+        }
+      ]
+    },
+    {
+      "id": "experiment-iron-copper-displacement",
+      "title": "铁与硫酸铜溶液的置换反应",
+      "objective": "让铁粉与硫酸铜溶液反应，观察置换反应的产物。",
+      "kind": "engine-experiment",
+      "reactionId": "Fe+CuSO4==FeSO4+Cu",
+      "reactants": [
+        "Fe",
+        "CuSO4"
+      ],
+      "products": [
+        "FeSO4",
+        "Cu"
+      ],
+      "conditions": [],
+      "steps": [
+        {
+          "prompt": "反应前，铁和铜分别以什么形式存在？",
+          "options": [
+            "铁是单质，铜存在于硫酸铜溶液中",
+            "铁和铜都以单质存在",
+            "铁存在于溶液中，铜是单质"
+          ],
+          "answer": 0,
+          "feedback": "铁粉是铁单质，铜元素以铜离子形式存在于硫酸铜溶液中。"
+        },
+        {
+          "prompt": "滴加硫酸铜溶液后，试管中的蓝色溶液如何变化？",
+          "options": [
+            "变成紫色",
+            "蓝色减弱，试管底部的溶液呈浅绿色",
+            "蓝色明显加深"
+          ],
+          "answer": 1,
+          "feedback": "蓝色的铜离子被消耗，同时生成亚铁离子。"
+        },
+        {
+          "prompt": "这个反应中，哪种物质被置换出来？",
+          "options": [
+            "铁",
+            "铜",
+            "硫酸铜"
+          ],
+          "answer": 1,
+          "feedback": "铁的活动性强于铜，铁能从硫酸铜溶液中置换出铜。"
+        }
+      ],
+      "equipment": [
+        "试管",
+        "药匙",
+        "胶头滴管"
+      ],
+      "reagents": [
+        "铁粉",
+        "硫酸铜溶液"
+      ],
+      "observations": [
+        "比较反应前后溶液的颜色，观察试管底部。"
+      ],
+      "bench": {
+        "procedure": [
+          "移开铁粉瓶的瓶塞。把药匙勺头拖到瓶口，松手取样，再把勺头拖到试管口松手。",
+          "移开硫酸铜溶液瓶的瓶塞。拖动滴管玻璃管，让尖端进入瓶内。按压胶头后松开，吸取溶液。",
+          "把滴管尖端对准试管口，按住胶头滴入溶液，观察试管底部。"
+        ],
+        "solidProduct": "Cu"
+      }
+    }
+  ]
+}

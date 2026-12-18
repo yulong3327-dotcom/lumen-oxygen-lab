@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>虚拟实验课例</title>
+  <style>
+    body { margin: 0; padding: 48px 24px; font: 1rem/1.6 system-ui, sans-serif; color: #23203b; background: #f4f1fa; }
+    main { margin: auto; max-width: 580px; }
+    ul { list-style: none; padding: 0; display: grid; gap: 12px; }
+    a { display: block; padding: 14px 18px; color: #51317c; background: white; border-radius: 10px; text-decoration: none; }
+    a:is(:focus-visible, :hover) { outline: 2px solid #51317c; text-decoration: underline; }
+    a span { display: block; color: #514763; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>虚拟实验课例</h1>
+    <ul id="lessons">
+      <li><a href="./">高锰酸钾制氧气</a></li>
+    </ul>
+    <p id="status" role="status">正在加载课例目录…</p>
+  </main>
+  <script type="module">
+    const list = document.querySelector("#lessons");
+    const status = document.querySelector("#status");
+    try {
+      const response = await fetch("./libs/chem/lessons/studio/catalog.json");
+      if (!response.ok) throw new Error();
+      const {lessons} = await response.json();
+      for (const lesson of lessons) {
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        const target = new URL("chemical/new/", location.href);
+        target.searchParams.set("lesson", lesson.id);
+        link.href = target;
+        link.textContent = lesson.title;
+        const summary = document.createElement("span");
+        summary.textContent = lesson.objective;
+        link.append(summary);
+        item.append(link);
+        list.append(item);
+      }
+      status.hidden = true;
+    } catch {
+      status.textContent = "批量课例目录加载失败。请确认已构建课例后再刷新。";
+    }
+  </script>
+</body>
+</html>
+

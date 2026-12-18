@@ -1,6 +1,4 @@
-"use strict";
-
-(() => {
+export function setupEquipmentTouch() {
   const trayTitle = document.querySelector("#lumen-equipment-title");
   const workArea = document.querySelector("#lumen-canvas-zone");
   if (!trayTitle || !workArea) return;
@@ -44,4 +42,4 @@
 
   document.addEventListener("touchend", endGesture, listen);
   document.addEventListener("touchcancel", endGesture, listen);
-})();
+}

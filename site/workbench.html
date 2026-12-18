@@ -1,16 +1,11 @@
 <!DOCTYPE html>
-<html lang="zh_CN">
+<html lang="zh-CN">
   <head>
     <base href="/lumen-oxygen-lab/" />
 
     <meta charset="UTF-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:; style-src 'self' 'unsafe-inline' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob: data:" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-    <!-- <meta name="description" content="false" />
-    <meta
-      name="keywords"
-      content=""
-    /> -->
     <meta
       name="viewport"
       content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no"
@@ -25,28 +20,18 @@
     <meta name="packver" content="huaxue_v3.21.9" />
     <meta name="IS_SDK" content="false" />
     <title></title>
-    <!-- <title id='nbTitle'>
-      false
-    </title> -->
-    <!-- <link rel="stylesheet" href="assets/nbQuestion/css/main.css"> -->
-    <!-- <link rel="icon" href="/chem.ico" type="image/x-icon" /> -->
     <script>
       window.global = window.global || window;
       window.__appStartTime = new Date().getTime();
     </script>
-    <!-- docker环境变量配置 -->
     <script src="js/webcomponents-bundle.js"></script>
     <script src="js/snap.svg-min.js"></script>
     <script src="assets/nb-config.js?v=huaxue_v3.21.9"></script>
+    <script src="assets/nb-guest-session.js"></script>
     <script src="js/lodash-4.17.20.min.js"></script>
     <script src="js/jquery-3.2.1.min.js"></script>
 
-    <script src="js/sensorsdata.min-1.22.7.js"></script>
-
-
     <script src="js/keyboard.min.js"></script>
-
-    <script src="js/gt.js"></script>
     <script src="assets/libs/tinymce/tinymce.min.js"></script>
     <script src="assets/nb-bootstrap-common-css.js"></script>
     <script src="js/sw.js"></script>
@@ -56,42 +41,17 @@
 
     <link rel="manifest" id="editor-manifest" />
 
-    <!-- <link rel="stylesheet" href="//cdn.quilljs.com/1.3.6/quill.bubble.css"> -->
-    <!-- <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet"> -->
-    <!-- <script src="https://cdn.quilljs.com/1.3.6/quill.js"></script> -->
-
-    <!-- 微信分享 -->
-    <!-- <script src="https://res.wx.qq.com/open/js/jweixin-1.6.0.js"></script> -->
     <link rel="icon" id="editor-favicon" />
     <link rel="stylesheet" href="/umi.e4676d8a.css" />
-    <script>
-      window.routerBase = "/lumen-oxygen-lab/";
-      const isOxygenLesson = new URLSearchParams(location.search).get('lesson') === 'oxygen';
-      document.documentElement.classList.toggle('oxygen-entry', isOxygenLesson);
-      if (isOxygenLesson) {
-        const title = document.querySelector('title');
-        const lessonTitle = '高锰酸钾制氧气 · 虚拟实验室';
-        title.textContent = lessonTitle;
-        new MutationObserver(() => {
-          if (title.textContent !== lessonTitle) title.textContent = lessonTitle;
-        }).observe(title, { childList: true, subtree: true, characterData: true });
-        document.querySelector('#editor-favicon').href = 'data:,';
-      } else {
-        document.querySelector('#editor-manifest').href = 'manifest.json';
-        document.querySelector('#editor-favicon').href = 'chem.ico';
-      }
-    </script>
+    <script>window.routerBase = new URL(document.baseURI).pathname;</script>
     <style>
       .oxygen-entry body > :is(footer, .header_header__KeG_k) { display: none !important; }
     </style>
-    <script>
-      //! umi version: 3.5.43
-    </script>
   </head>
 
   <body>
     <div id="root"></div>
-    <template id="oxygen-lesson-ui">
+    <template id="lab-workbench-ui">
       <header class="lumen-topbar" id="lumen-topbar">
         <div class="lumen-heading">
           <div class="lumen-title"><h1>高锰酸钾制氧气</h1></div>
@@ -99,7 +59,6 @@
         <div class="mode-picker" aria-label="实验模式" role="group">
           <button type="button" data-mode="guided" aria-pressed="true">带学</button>
           <button type="button" data-mode="free" aria-pressed="false">自由探索</button>
-          <button type="button" data-mode="exam" aria-pressed="false">模拟考</button>
         </div>
         <span class="lumen-subject">初中 · 化学</span>
       </header>
@@ -116,7 +75,6 @@
           </button>
         </div>
         <div class="lumen-tool-group lumen-tools-right">
-          <output id="timer" class="timer" hidden></output>
           <button type="button" id="end-run"><span>结束实验</span></button>
         </div>
       </nav>
@@ -125,10 +83,13 @@
       <div id="lumen-canvas-zone" aria-hidden="true">
         <div id="lumen-guide-layer" class="lumen-guide-layer" hidden>
           <div class="lumen-guide-arrow"></div>
+          <div class="lumen-guide-rail-track" hidden></div>
+          <div class="lumen-guide-rail-endpoint lumen-guide-rail-left" hidden></div>
+          <div class="lumen-guide-rail-endpoint lumen-guide-rail-right" hidden></div>
           <div class="lumen-guide-highlight" hidden></div>
           <div class="lumen-guide-ring lumen-guide-source"></div>
           <div class="lumen-guide-ring lumen-guide-target"></div>
-          <div class="lumen-guide-cursor"><img src="/libs/chem/lessons/oxygen/guide-hand.png" width="243" height="130" alt="" draggable="false"></div>
+          <div class="lumen-guide-cursor"><img src="/libs/chem/lessons/oxygen/guide-hand.png?v=teacher-pointing-hand-1" width="194" height="194" alt="" draggable="false"></div>
         </div>
         <div id="lumen-guide-note" class="lumen-guide-note" hidden><p></p></div>
       </div>
@@ -148,25 +109,12 @@
         </form>
       </dialog>
     </template>
-    <script>
-      if (isOxygenLesson) {
-        const lessonAssets = '/libs/chem/lessons/oxygen/';
-        document.body.classList.add('lumen-oxygen');
-        for (const asset of ['lesson.css', 'equipment-touch.css', 'guide-ui.css']) {
-          const style = document.createElement('link');
-          style.rel = 'stylesheet';
-          style.href = lessonAssets + asset;
-          document.head.append(style);
-        }
-        document.body.append(document.querySelector('#oxygen-lesson-ui').content.cloneNode(true));
-        for (const asset of ['nb.js', 'guide-ui.js', 'guide.js', 'lesson.js', 'equipment-touch.js']) {
-          const script = document.createElement('script');
-          script.async = false;
-          script.src = lessonAssets + asset;
-          document.body.append(script);
-        }
-      }
-    </script>
+    <script src="libs/chem/lessons/workbench-entry.js?v=guided-layout-20"></script>
     <script src="/umi.1eb8ddef.js"></script>
   </body>
 </html>
+
+
+
+
+

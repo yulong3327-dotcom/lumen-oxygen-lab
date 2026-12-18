@@ -1,0 +1,28 @@
+{
+  "type": "sprite",
+  "name": "",
+  "x": 0,
+  "y": 0,
+  "0": {
+    "type": "bitmap",
+    "libName": "3b3d85dc.png",
+    "x": 0,
+    "y": 0,
+    "r": 0,
+    "sx": 1,
+    "sy": 1,
+    "skewX": 0,
+    "skewY": 0
+  },
+  "1": {
+    "type": "bitmap",
+    "libName": "b98f6c75.png",
+    "x": 0,
+    "y": 0,
+    "r": 0,
+    "sx": 1,
+    "sy": 1,
+    "skewX": 0,
+    "skewY": 0
+  }
+}

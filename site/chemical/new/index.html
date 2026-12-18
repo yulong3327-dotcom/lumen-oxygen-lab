@@ -31,7 +31,9 @@
     }
 
     const target = new URL('chemical/new', base);
-    target.search = 'moduleId=9&lesson=oxygen';
+    const requestedLesson = new URLSearchParams(location.search).get('lesson') || '';
+    const lesson = /^(?:practice|experiment)-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(requestedLesson) ? requestedLesson : 'oxygen';
+    target.search = new URLSearchParams({moduleId: '9', lesson});
     location.replace(target);
   }
   loadWorkbench().catch(error => {

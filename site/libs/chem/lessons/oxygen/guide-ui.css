@@ -3,8 +3,8 @@
 }
 
 .lumen-guide-layer {
-  --guide-accent: #125bd2;
-  --guide-hand-width: clamp(51px, 6.25vw, 66px);
+  --guide-accent: #718ba1;
+  --guide-hand-width: clamp(48px, 5.8vw, 62px);
   position: fixed;
   inset: 0;
   pointer-events: none;
@@ -21,18 +21,47 @@
 }
 
 .lumen-guide-highlight {
-  border: 2px solid var(--guide-accent);
-  border-radius: 10px;
-  box-shadow: 0 0 0 2px #f8fcffeb, 0 0 14px #267cff66, inset 0 0 8px #58a3ff3b;
+  display: none !important;
 }
 
 .lumen-guide-ring {
   width: 24px;
   height: 24px;
   transform: translate(-50%, -50%);
-  border: 2px solid var(--guide-accent);
+  border: 1.5px solid var(--guide-accent);
   border-radius: 50%;
-  box-shadow: 0 0 0 2px #f8fcffed;
+  box-shadow: 0 0 0 2px #f8fcffb0;
+  opacity: .68;
+}
+
+.lumen-guide-rail-endpoint {
+  position: absolute;
+  top: var(--guide-rail-y, var(--guide-y));
+  width: 13px;
+  height: 13px;
+  border: 2px solid #2878a8;
+  border-radius: 50%;
+  background: #f8fcff;
+  box-shadow: 0 0 0 3px #2878a833;
+  transform: translate(-50%, -50%);
+}
+
+.lumen-guide-rail-track {
+  position: absolute;
+  left: var(--guide-rail-left-x);
+  top: var(--guide-rail-y);
+  width: var(--guide-rail-width);
+  border-top: 2px dashed #2878a8;
+  opacity: .9;
+  transform: translateY(-50%);
+}
+
+.lumen-guide-rail-left { left: var(--guide-rail-left-x); }
+.lumen-guide-rail-right { left: var(--guide-rail-right-x); }
+.lumen-guide-rail-endpoint[hidden] { display: none; }
+.lumen-guide-rail-endpoint.is-reached {
+  background: #2878a8;
+  box-shadow: 0 0 0 4px #2878a844;
 }
 
 .lumen-guide-source {
@@ -45,7 +74,7 @@
   width: 28px;
   height: 28px;
   border-style: dashed;
-  background: #f7fbff45;
+  background: #f7fbff24;
 }
 
 .lumen-guide-receiver {
@@ -55,16 +84,17 @@
   border: 2px solid #fff;
   border-radius: 50%;
   background: var(--guide-accent);
-  box-shadow: 0 0 0 2px var(--guide-accent);
+  box-shadow: 0 0 0 2px #718ba155;
   transform: translate(-50%, -50%);
+  opacity: .68;
 }
 
 .lumen-guide-arrow {
   width: var(--guide-length);
   transform: rotate(var(--guide-angle)) translateX(14px);
   transform-origin: left center;
-  border-top: 2px dashed var(--guide-accent);
-  filter: drop-shadow(0 1px 1px #fff);
+  border-top: 1.5px dashed var(--guide-accent);
+  opacity: .68;
 }
 
 .lumen-guide-arrow::after,
@@ -76,26 +106,39 @@
   width: 10px;
   height: 10px;
   transform: rotate(-45deg);
-  border-right: 2px solid var(--guide-accent);
-  border-bottom: 2px solid var(--guide-accent);
+  border-right: 1.5px solid var(--guide-accent);
+  border-bottom: 1.5px solid var(--guide-accent);
 }
 
 .lumen-guide-layer[data-animation="shake"] .lumen-guide-arrow {
   width: var(--guide-swing-width);
   transform: translateX(calc(-1 * var(--guide-dx)));
+  border-top-width: 2.5px;
+  border-top-style: dashed;
+  opacity: .96;
+}
+
+.lumen-guide-layer[data-animation="shake"] {
+  --guide-accent: #2878a8;
 }
 
 .lumen-guide-layer[data-animation="shake"] .lumen-guide-arrow::before {
   right: auto;
   left: 0;
   transform: rotate(135deg);
+  border-width: 2px;
+}
+
+.lumen-guide-layer[data-animation="shake"] .lumen-guide-arrow::after {
+  border-width: 2px;
 }
 
 .lumen-guide-layer[data-animation="shake"] .lumen-guide-target { display: none; }
 
 .lumen-guide-cursor {
   --hand-direction: 1;
-  filter: drop-shadow(0 3px 4px #17325762);
+  opacity: .88;
+  filter: drop-shadow(0 2px 3px #17325730);
 }
 
 .lumen-guide-cursor img {
@@ -106,7 +149,7 @@
   width: var(--guide-hand-width);
   max-width: none;
   height: auto;
-  transform: scaleX(var(--hand-direction)) translate(-99%, -36%);
+  transform: scaleX(var(--hand-direction)) translate(-4%, -2%);
   transform-origin: top left;
   user-select: none;
 }
@@ -166,13 +209,13 @@
   margin: 0;
   max-width: 32em;
   padding: 6px 13px;
-  border: 1px solid #97b8ec;
+  border: 1px solid #c5d2dc;
   border-radius: 9px;
-  background: #f7fbfffa;
-  color: #163660;
-  box-shadow: 0 2px 10px #17325728;
-  font-size: 14px;
-  font-weight: 600;
+  background: #f8fbfdf0;
+  color: #3b5368;
+  box-shadow: 0 1px 5px #17325718;
+  font-size: 13px;
+  font-weight: 550;
   line-height: 1.45;
   text-align: center;
 }

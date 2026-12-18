@@ -1,0 +1,27 @@
+import {loadScene} from "./nb.js?v=guided-layout-18";
+import {observeRun} from "./observe-run.js?v=guided-layout-19";
+import {start as startGuide} from "./guide.js?v=guided-layout-20";
+import {steps} from "./steps.js?v=guided-layout-19";
+
+const transferQuestion = {
+  prompt: "另一套制氧装置改用向上排空气法收集。怎样判断氧气已经收集满？",
+  options: [
+    {label: "带火星的木条在瓶口复燃"},
+    {label: "带火星的木条在瓶底复燃"},
+    {label: "导管口开始有气体逸出"},
+  ],
+  correct: 0,
+  explanation: "在瓶口检验。木条在瓶口复燃，说明氧气已充满集气瓶。",
+};
+export const oxygenLesson = {
+  title: "高锰酸钾制氧气",
+  workTitle: "在台面完成制氧",
+  guidedText: "跟着台面上的小手，点按或拖动器材，观察实验现象。",
+  independentText: "在台面独立完成制氧和排水集气，完成后收好装置。",
+  steps,
+  questions: [transferQuestion],
+  startScene: mode => mode === "guided" ? "prepared" : "display",
+  load: loadScene,
+  observeRun,
+  startGuide,
+};
