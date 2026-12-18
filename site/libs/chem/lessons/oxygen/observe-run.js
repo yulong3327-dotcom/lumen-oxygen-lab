@@ -1,5 +1,5 @@
-import {flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-18";
-import {steps} from "./steps.js?v=guided-layout-19";
+import {flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-21";
+import {steps} from "./steps.js?v=guided-layout-21";
 
 export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resume} = {}) {
   const oxygenRich = .65;
@@ -119,8 +119,7 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
     const threshold = 24;
     const sides = preheatSides.get(activeBurner);
     if (!sides) return;
-    if (delta <= -threshold) sides.left = true;
-    if (delta >= threshold) sides.right = true;
+    if (Math.abs(delta) >= threshold) sides.moved = true;
   }
 
   function moveOnPreheatRail(event) {
@@ -229,7 +228,7 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
         activePreheatRail && secured && activeBurner.isBurning) {
       const moved = constrainPreheatRail(activeBurner, preheatHomes.get(activeBurner), main);
       const sides = preheatSides.get(activeBurner);
-      if (moved && sides?.left && sides.right) {
+      if (moved && sides?.moved) {
         preheatedBurners.add(activeBurner);
       }
     }
@@ -351,7 +350,7 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
         const target = tube && heatingPoints(tube).preheat;
         activePreheatRail = charged && setup.clamped && setup.downward && setup.cotton && setup.sealed &&
           target && flameBelow(activeBurner.getLightOnPoint(), target, scale, 72, 46);
-        if (activePreheatRail) preheatSides.set(activeBurner, {left: false, right: false});
+        if (activePreheatRail) preheatSides.set(activeBurner, {moved: false});
       }
     }
   };
@@ -365,7 +364,7 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
       if (railDrag) recordPreheatEndpoint(event);
       if (railDrag) constrainPreheatRail(burner, home, main);
       const sides = preheatSides.get(burner);
-      if (railDrag && burner.isBurning && sides?.left && sides.right) {
+      if (railDrag && burner.isBurning && sides?.moved) {
         preheatedBurners.add(burner);
       }
       activeBurner = null;

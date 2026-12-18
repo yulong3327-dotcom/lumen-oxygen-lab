@@ -1,5 +1,5 @@
-import {heatingPoints, flameBelow, flameGap, liftOf, tubeTilt} from "./nb.js?v=guided-layout-18";
-import {render} from "./guide-ui.js?v=guided-layout-18";
+import {heatingPoints, flameBelow, flameGap, liftOf, tubeTilt} from "./nb.js?v=guided-layout-21";
+import {render} from "./guide-ui.js?v=guided-layout-21";
 
 const zone = document.querySelector("#lumen-canvas-zone");
 const canvas = () => document.querySelector("canvas");
@@ -145,9 +145,16 @@ function loadingPrerequisiteCue(main, {tube, towel, outlet}, scale) {
 function capReagentCue(main, chemical) {
   const cap = chemical.head;
   if (!cap) return wait("missing-reagent-cap", "没有找到试剂瓶瓶盖，请重置台面再试");
-  const seat = position(chemical, -.8, -135.5);
-  return drag("cap-reagent", "把高锰酸钾瓶盖拖回瓶口",
-    ...place(main, cap, position(cap), seat, center(cap)));
+  if (!cap.lumenClosing) {
+    cap.lumenClosing = true;
+    const seat = cap.parent.toLocal(position(chemical, -.8, -135.5));
+    window.TweenMax.to(cap, .65, {x: seat.x, y: seat.y, rotation: 0, onComplete() {
+      cap.updateTransform();
+      cap.emit(window.NBDrag.event.STOP_DRAG);
+      cap.lumenClosing = false;
+    }});
+  }
+  return wait("cap-reagent-auto", "取药完成，试剂瓶自动盖好");
 }
 
 function loadCue(main, items, scale) {
@@ -162,6 +169,7 @@ function loadCue(main, items, scale) {
     if (!plug) return wait("missing-plug", "试管口仍然封闭，请重置台面后重试");
     return drag("open-tube", "拔下试管口的胶塞", ...remove(main, plug, center(plug.bg ?? plug), 42 * scale, -340 * scale));
   }
+  if (paper?.lumenLoading) return wait("loading-paper", "观察试管先横放，纸槽伸入底部后再慢慢竖起");
   const amount = drugAmount(tube);
   if (paper?.ifPlugIn && paper.hitTube === tube && paper.medicineAmount === 0) {
     const bounds = paper.getLocalBounds();
@@ -178,8 +186,8 @@ function loadCue(main, items, scale) {
   }
   if (!(amount > 0)) {
     if (paper?.medicineAmount > 0) {
-      if (paper.ifPlugIn) return wait("empty-paper", "观察纸槽里的药品滑进试管");
-      return drag("insert-paper", "握住纸槽，把装有药品的一端送到试管口",
+      if (paper.lumenLoading || paper.ifPlugIn) return wait("empty-paper", "观察试管先横放，纸槽伸入底部后再慢慢竖起");
+      return drag("insert-paper", "把纸槽拖到试管口，观察试管横放、药品送至底部后再竖起",
         ...place(main, paper, position(paper), tubeMouth(tube), position(paper, 490, -20)));
     }
     if (!spoon || !chemical) return wait("restore-loading-tools", "请补齐高锰酸钾和药匙，或重置台面");
@@ -207,6 +215,7 @@ function loadCue(main, items, scale) {
 
 function secureCue(main, items) {
   const {tube, clamp, plug} = items;
+  if (plug && !tubeHasPlug(tube, plug)) return plugCue(main, items);
   if (!supportOf(tube) && clamp) {
     const jaws = center(clamp.clamp ?? clamp, .5, .57);
     return drag("clamp-tube", "把试管拖进铁夹，固定在铁架台上",
@@ -234,7 +243,6 @@ function secureCue(main, items) {
     return drag("tilt-tube", "拖动铁夹的旋转手柄，让试管口略向下倾斜", from, target, focus);
   }
   dial?.hideButton();
-  if (plug && !tubeHasPlug(tube, plug)) return plugCue(main, items);
   return wait("check-setup", "观察试管口略向下倾斜，确认装置稳固");
 }
 
@@ -268,22 +276,14 @@ function heatCue(main, {burner, platform, support, tube}, sample, scale) {
       return tap("ignite", "点按灯芯，自动用火柴点燃酒精灯", wick, burner.lightOnRef);
     }
     const preheatWick = point(points.preheat.x, points.preheat.y + flameGap * scale);
-    const railReach = 28;
-    const railGrip = hitPoint(main, burner, center(burner, .5, .82));
-    const rail = railGrip ? {
-      x: railGrip.x + preheatWick.x - wick.x,
-      y: railGrip.y + preheatWick.y - wick.y,
-      reach: railReach,
-    } : null;
     if (Math.abs(wick.x - preheatWick.x) > 48 * scale ||
         Math.abs(wick.y - preheatWick.y) > 40 * scale) {
-      return {...drag("move-burner-to-preheat-tail", "先把酒精灯移到试管末端下方，再沿导轨左右移动预热",
-        ...place(main, burner, wick, preheatWick, center(burner, .5, .72))), rail};
+      return drag("move-burner-to-preheat-tail", "把酒精灯移到试管中段下方",
+        ...place(main, burner, wick, preheatWick, center(burner, .5, .72)));
     }
     const from = hitPoint(main, burner, center(burner, .5, .82));
-    return {id: "swing-preheat", kind: "shake", text: "沿虚线导轨依次移动到左右端点，完成预热",
-      from, to: offset(from, railReach, 0), focus: burner.getBounds(), rail,
-      leftReached: sample.preheatLeft, rightReached: sample.preheatRight};
+    return {id: "swing-preheat", kind: "drag", text: "在试管中段下方横向拖动酒精灯，完成预热",
+      from, to: offset(from, 36 * main.W / main.canvas.getBoundingClientRect().width, 0), focus: burner.getBounds()};
   }
   if (liftOf(burner) !== platform) {
     const surface = platform.topUp;

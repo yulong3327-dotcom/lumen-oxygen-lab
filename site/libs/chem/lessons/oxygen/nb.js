@@ -1,10 +1,10 @@
 const lessonAssets = "/libs/chem/lessons/oxygen/";
 const workbenchColor = 0xcbdcf0;
-const liftSceneVersion = "?v=guided-layout-18";
+const liftSceneVersion = "?v=guided-layout-21";
 const scenePaths = Object.freeze({
   prepared: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   equipment: `${lessonAssets}scene-equipment.json${liftSceneVersion}`,
-  display: `${lessonAssets}scene-free.json?v=guided-layout-18`,
+  display: `${lessonAssets}scene-free.json?v=guided-layout-21`,
   leak: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   load: `${lessonAssets}scene-load.json${liftSceneVersion}`,
   secure: `${lessonAssets}scene-secure.json${liftSceneVersion}`,
@@ -15,7 +15,7 @@ const scenePaths = Object.freeze({
   test: `${lessonAssets}scene-test.json${liftSceneVersion}`,
 });
 const portraitWorkbench = matchMedia("(max-width: 900px) and (orientation: portrait)");
-const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-18`;
+const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-21`;
 // Calibrate the virtual scoop to the water-filled collection bottle.
 const oxygenScoopGrams = 6;
 export const flameGap = 140;
@@ -248,6 +248,8 @@ function setupPaperSnap(main) {
   const view = main.viewStack;
   const paper = view.eqChildren.find(item => item.name === "PaperChannel");
   if (!paper) return;
+  let loadingTube;
+  let insertion;
   // Keep the grip stable when the powder disappears and the paper becomes a tube child.
   const previousArea = paper.hitArea;
   const bounds = paper.localBounds;
@@ -255,7 +257,7 @@ function setupPaperSnap(main) {
 
   function snap() {
     if (main.isRestoring || !paper.isDragging || paper.parent !== view.eqLayer ||
-        paper.ifPlugIn || paper.hitTube || paper.moveOuted || paper.isEmpty()) return;
+        paper.lumenLoading || paper.ifPlugIn || paper.hitTube || paper.moveOuted || paper.isEmpty()) return;
     // Measure from the mouth to the loaded end, including the visible powder.
     // Use the paper's own axes so a rotated tube or a resized view still works.
     const canvasWidth = main.canvas.getBoundingClientRect().width;
@@ -276,12 +278,51 @@ function setupPaperSnap(main) {
         nearest = tube;
       }
     }
-    // NB claims the tube synchronously, ends the drag and runs its insertion animation.
-    if (nearest) paper.emit("hitted", {hitObj: nearest, dragObj: paper});
+    // Keep the loading animation in this lesson adaptation.
+    if (nearest) {
+      paper.lumenLoading = true;
+      loadingTube = nearest;
+      window.NBDrag.removeDrag(paper);
+      window.NBDrag.removeDrag(nearest);
+      // Lay the tube flat, insert the paper to the bottom, then raise it slowly.
+      window.TweenMax.to(nearest, .8, {rotation: Math.PI / 2, onComplete() {
+        nearest.updateTransform();
+        const bounds = nearest.localBounds;
+        const bottomY = bounds.y + bounds.height * .91;
+        const mouth = paper.parent.toLocal(nearest.getPutMedicinePoint());
+        const bottom = paper.parent.toLocal(nearest.toGlobal({x: 0, y: bottomY}));
+        paper.hitTube = nearest;
+        paper.ifPlugIn = true;
+        nearest.ifExistPaper = true;
+        paper.on("outTopBounds", paper.moveOutTube);
+        paper.on(window.NBDrag.event.STOP_DRAG, paper.dragEnd);
+        insertion = new window.TimelineMax()
+          .to(paper, .5, {x: mouth.x, y: mouth.y, rotation: 0})
+          .to(paper, .8, {x: bottom.x, y: bottom.y, onComplete() {
+            nearest.addChildAt(paper, 0);
+            paper.position.set(0, bottomY);
+            paper.rotation = -Math.PI / 2;
+            paper.obj = {hitObj: nearest, dragObj: paper};
+            paper.listenDrop = true;
+            window.TweenMax.to(nearest, 1.1, {rotation: 0, onComplete() {
+              paper.lumenLoading = false;
+              window.NBDrag.addDrag(paper);
+              window.NBDrag.addDrag(nearest);
+              paper.execute(window.NBCommand.CALCULATE_DRAG_RECT, {
+                hitObj: nearest, target: paper, bounds: "local", type: 0,
+              });
+            }});
+          }});
+      }});
+    }
   }
   paper.on("dragMove", snap);
   return () => {
     paper.off("dragMove", snap);
+    insertion?.kill();
+    if (loadingTube) window.TweenMax.killTweensOf(loadingTube);
+    if (paper.lumenLoading) window.TweenMax.killTweensOf(paper);
+    paper.lumenLoading = false;
     paper.hitArea = previousArea;
   };
 }
