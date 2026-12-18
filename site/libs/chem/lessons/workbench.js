@@ -1,5 +1,5 @@
-import * as bench from "./oxygen/nb.js?v=guided-layout-22";
-import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-22";
+import * as bench from "./oxygen/nb.js?v=guided-layout-23";
+import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-23";
 import {setupEquipmentTouch} from "./oxygen/equipment-touch.js";
 
 const options = new URLSearchParams(location.search);

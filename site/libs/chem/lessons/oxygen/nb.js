@@ -1,10 +1,10 @@
 const lessonAssets = "/libs/chem/lessons/oxygen/";
 const workbenchColor = 0xcbdcf0;
-const liftSceneVersion = "?v=guided-layout-22";
+const liftSceneVersion = "?v=guided-layout-23";
 const scenePaths = Object.freeze({
   prepared: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   equipment: `${lessonAssets}scene-equipment.json${liftSceneVersion}`,
-  display: `${lessonAssets}scene-free.json?v=guided-layout-22`,
+  display: `${lessonAssets}scene-free.json?v=guided-layout-23`,
   leak: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   load: `${lessonAssets}scene-load.json${liftSceneVersion}`,
   secure: `${lessonAssets}scene-secure.json${liftSceneVersion}`,
@@ -15,9 +15,9 @@ const scenePaths = Object.freeze({
   test: `${lessonAssets}scene-test.json${liftSceneVersion}`,
 });
 const portraitWorkbench = matchMedia("(max-width: 900px) and (orientation: portrait)");
-const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-22`;
-// Calibrate the virtual scoop to the water-filled collection bottle.
-const oxygenScoopGrams = 6;
+const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-23`;
+// Default mass for one guided scoop of potassium permanganate.
+const oxygenScoopGrams = 15;
 export const flameGap = 140;
 const liftRange = {min: .05, max: 1.05};
 // The glass foot sits forward of the center of the lift's top face.
@@ -247,7 +247,7 @@ function setupPaperSnap(main) {
     for (const tube of view.eqChildren) {
       if ((tube.name !== "BigTestTube" && tube.name !== "SmallTestTube") ||
           !tube.parent || !tube.isOpen || tube.noInteract || tube.ifExistPaper ||
-          tube.addCotton || tube.isDragging) continue;
+          tube.addCotton || tube.isDragging || Math.abs(tube.rotation - Math.PI / 2) > .05) continue;
       const mouth = paper.toLocal(tube.getPutMedicinePoint());
       const x = Math.max(0, Math.min(mouth.x, paper.medicine.x));
       const gap = Math.hypot(mouth.x - x, mouth.y);
@@ -262,8 +262,8 @@ function setupPaperSnap(main) {
       loadingTube = nearest;
       window.NBDrag.removeDrag(paper);
       window.NBDrag.removeDrag(nearest);
-      // Lay the tube flat, insert the paper to the bottom, then raise it slowly.
-      window.TweenMax.to(nearest, .8, {rotation: Math.PI / 2, onComplete() {
+      // The learner has laid the tube flat before inserting the loaded paper.
+      {
         nearest.updateTransform();
         const bounds = nearest.localBounds;
         const bottomY = bounds.y + bounds.height * .91;
@@ -291,7 +291,7 @@ function setupPaperSnap(main) {
               });
             }});
           }});
-      }});
+      }
     }
   }
   paper.on("dragMove", snap);

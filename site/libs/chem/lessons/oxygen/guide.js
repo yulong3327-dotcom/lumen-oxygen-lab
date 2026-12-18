@@ -1,5 +1,5 @@
-import {heatingPoints, flameGap, tubeTilt} from "./nb.js?v=guided-layout-22";
-import {render} from "./guide-ui.js?v=guided-layout-22";
+import {heatingPoints, flameGap, tubeTilt} from "./nb.js?v=guided-layout-23";
+import {render} from "./guide-ui.js?v=guided-layout-23";
 
 const zone = document.querySelector("#lumen-canvas-zone");
 const canvas = () => document.querySelector("canvas");
@@ -169,7 +169,7 @@ function loadCue(main, items, scale) {
     if (!plug) return wait("missing-plug", "试管口仍然封闭，请重置台面后重试");
     return drag("open-tube", "拔下试管口的胶塞", ...remove(main, plug, center(plug.bg ?? plug), 42 * scale, -340 * scale));
   }
-  if (paper?.lumenLoading) return wait("loading-paper", "观察试管先横放，纸槽伸入底部后再慢慢竖起");
+  if (paper?.lumenLoading) return wait("loading-paper", "观察纸槽伸入试管底部，试管再慢慢竖起");
   const amount = drugAmount(tube);
   if (paper?.ifPlugIn && paper.hitTube === tube && paper.medicineAmount === 0) {
     const bounds = paper.getLocalBounds();
@@ -185,9 +185,32 @@ function loadCue(main, items, scale) {
     return capReagentCue(main, chemical);
   }
   if (!(amount > 0)) {
+    if (!paper?.ifPlugIn && Math.abs(tube.rotation - Math.PI / 2) > .05) {
+      const dial = tube.rotateSpriteIcon;
+      if (!dial) return wait("find-tube-rotation", "请重置台面，恢复试管旋转手柄");
+      if (!dial.lumenHorizontalSnap) {
+        const nativeSnap = dial.getAdsorbedAngle;
+        dial.getAdsorbedAngle = function (angle) {
+          return Math.abs(angle - Math.PI / 2) < 12 * Math.PI / 180
+            ? Math.PI / 2 : nativeSnap.call(this, angle);
+        };
+        dial.lumenHorizontalSnap = true;
+      }
+      dial.showButton();
+      const handle = position(dial.button);
+      const pivot = position(tube, dial.centerPosition.x, dial.centerPosition.y);
+      const angle = Math.PI / 2 - tube.rotation;
+      const dx = handle.x - pivot.x;
+      const dy = handle.y - pivot.y;
+      const target = point(pivot.x + dx * Math.cos(angle) - dy * Math.sin(angle),
+        pivot.y + dx * Math.sin(angle) + dy * Math.cos(angle));
+      return drag("lay-tube-flat", "拖动试管的旋转手柄，将试管横放，管口朝右",
+        hitPoint(main, dial.button, handle), target, dial.button.getBounds());
+    }
+    tube.rotateSpriteIcon?.hideButton();
     if (paper?.medicineAmount > 0) {
-      if (paper.lumenLoading || paper.ifPlugIn) return wait("empty-paper", "观察试管先横放，纸槽伸入底部后再慢慢竖起");
-      return drag("insert-paper", "把纸槽拖到试管口，观察试管横放、药品送至底部后再竖起",
+      if (paper.lumenLoading || paper.ifPlugIn) return wait("empty-paper", "观察纸槽伸入试管底部，试管再慢慢竖起");
+      return drag("insert-paper", "把装有药品的纸槽送入横放的试管，送至底部后试管自动竖起",
         ...place(main, paper, position(paper), tubeMouth(tube), position(paper, 490, -20)));
     }
     if (!spoon || !chemical) return wait("restore-loading-tools", "请补齐高锰酸钾和药匙，或重置台面");
@@ -196,7 +219,7 @@ function loadCue(main, items, scale) {
         ...remove(main, chemical.head, center(chemical.head), 165 * scale, -105 * scale));
     }
     if (!(spoon?.medicineAmount > 0)) {
-      return drag("take-powder", "用药匙从试剂瓶取高锰酸钾",
+      return drag("take-powder", "用药匙从试剂瓶取 15 g 高锰酸钾",
         ...place(main, spoon, position(spoon), center(chemical), position(spoon, 425, 0)));
     }
     if (paper) {
