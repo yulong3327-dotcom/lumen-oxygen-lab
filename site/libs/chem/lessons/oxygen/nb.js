@@ -1,10 +1,10 @@
 const lessonAssets = "/libs/chem/lessons/oxygen/";
 const workbenchColor = 0xcbdcf0;
-const liftSceneVersion = "?v=guided-layout-21";
+const liftSceneVersion = "?v=guided-layout-22";
 const scenePaths = Object.freeze({
   prepared: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   equipment: `${lessonAssets}scene-equipment.json${liftSceneVersion}`,
-  display: `${lessonAssets}scene-free.json?v=guided-layout-21`,
+  display: `${lessonAssets}scene-free.json?v=guided-layout-22`,
   leak: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   load: `${lessonAssets}scene-load.json${liftSceneVersion}`,
   secure: `${lessonAssets}scene-secure.json${liftSceneVersion}`,
@@ -15,7 +15,7 @@ const scenePaths = Object.freeze({
   test: `${lessonAssets}scene-test.json${liftSceneVersion}`,
 });
 const portraitWorkbench = matchMedia("(max-width: 900px) and (orientation: portrait)");
-const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-21`;
+const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-22`;
 // Calibrate the virtual scoop to the water-filled collection bottle.
 const oxygenScoopGrams = 6;
 export const flameGap = 140;
@@ -178,7 +178,7 @@ export async function loadScene(scene = "prepared", checkpoint, sceneUrl) {
   if (spoon) calibrateScoop(spoon);
   const platform = objects.find(item => item.name === "ElevatorPlatform");
   if (platform) {
-    // Align the lift to the final reagent-heating height before the preheat swing.
+    // Start low enough for the learner to adjust the height before ignition.
     const percent = checkpoint?.lift ?? (scene === "display" ? .67
       : ["withdraw", "stop", "test"].includes(scene) ? .431
       : scene === "heat" ? .83 : scene === "collect" ? .33 : .83);
@@ -186,31 +186,9 @@ export async function loadScene(scene = "prepared", checkpoint, sceneUrl) {
     platform.movePointingButton.setPercent(percent);
     platform.movePointingButton.setBtnPosition();
     removeLiftControl = setupLiftControl(main, platform);
-    if (["prepared", "equipment", "secure", "heat"].includes(scene)) {
+    if (!checkpoint) {
       const burner = objects.find(item => item.name === "AlcoholBurner");
-      if (burner?.parent === platform.topUp) {
-        const layer = main.viewStack.eqLayer;
-        const wick = burner.toLocal(burner.getLightOnPoint());
-        const liftBounds = platform.getLocalBounds();
-        const burnerBounds = burner.getLocalBounds();
-        const liftScaleX = platform.scale?.x ?? 1;
-        const liftScaleY = platform.scale?.y ?? 1;
-        const burnerScaleX = burner.scale?.x ?? 1;
-        const burnerScaleY = burner.scale?.y ?? 1;
-        const liftLeft = platform.x + liftBounds.x * liftScaleX;
-        const liftBottom = platform.y + (liftBounds.y + liftBounds.height) * liftScaleY;
-        const burnerRight = burnerBounds.x + burnerBounds.width;
-        const burnerBottom = burnerBounds.y + burnerBounds.height;
-        const gap = 28;
-        // Place the lamp on the table immediately to the lift's left, with its
-        // base aligned to the table plane. The learner moves it to preheat.
-        layer.addChild(burner);
-        const home = new window.PIXI.Point(
-          liftLeft - gap - burnerRight * burnerScaleX + wick.x * burnerScaleX,
-          liftBottom - burnerBottom * burnerScaleY + wick.y * burnerScaleY,
-        );
-        burner.position.set(home.x - wick.x * burnerScaleX, home.y - wick.y * burnerScaleY);
-      }
+      if (burner) seatBurnerOnLift(burner, platform);
     }
   }
   if (checkpoint?.paper?.amount) {
@@ -467,6 +445,16 @@ export function flameBelow(wick, target, scale, tolerance, verticalTolerance = 3
 export function liftOf(burner) {
   const platform = burner.parent?.parent;
   return platform?.name === "ElevatorPlatform" && burner.parent === platform.topUp ? platform : null;
+}
+
+export function seatBurnerOnLift(burner, platform) {
+  if (!burner?.parent || !platform?.topUp || platform.destroyed || burner.destroyed) return;
+  window.TweenMax.killTweensOf(burner);
+  platform.topUp.addChild(burner);
+  burner.position.set(9, burnerSeatY);
+  burner.rotation = 0;
+  burner.currentHitObj = platform;
+  burner.calculateDragRect?.();
 }
 
 function installBurnerLiftSeat(burner) {

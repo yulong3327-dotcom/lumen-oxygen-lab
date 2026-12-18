@@ -1,5 +1,5 @@
-import {flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-21";
-import {steps} from "./steps.js?v=guided-layout-21";
+import {flameBelow, heatingPoints, runtime, liftOf, seatBurnerOnLift} from "./nb.js?v=guided-layout-22";
+import {steps} from "./steps.js?v=guided-layout-22";
 
 export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resume} = {}) {
   const oxygenRich = .65;
@@ -96,16 +96,17 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
   function preheatRailRadius(main) {
     const width = main?.canvas?.getBoundingClientRect().width;
     return width && main.viewStack.scale.x
-      ? 28 * main.W / width / main.viewStack.scale.x
+      ? 48 * main.W / width / main.viewStack.scale.x
       : 30;
   }
 
   function constrainPreheatRail(burner, home, main) {
-    if (!home?.parent || burner.parent !== home.parent || !main) return false;
-    const delta = burner.x - home.x;
+    if (!home?.parent || !burner.parent || !main) return false;
+    const origin = burner.parent === home.parent ? home : burner.parent.toLocal(home.global);
+    const delta = burner.x - origin.x;
     const limit = preheatRailRadius(main);
-    burner.x = home.x + Math.max(-limit, Math.min(limit, delta));
-    burner.y = home.y;
+    burner.x = origin.x + Math.max(-limit, Math.min(limit, delta));
+    burner.y = origin.y;
     burner.rotation = home.rotation;
     return Math.abs(delta) >= limit * .78;
   }
@@ -116,10 +117,11 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
     const rect = main?.canvas?.getBoundingClientRect();
     if (!rect?.width) return;
     const delta = event.clientX - activePreheatStartX;
-    const threshold = 24;
+    const threshold = 18;
     const sides = preheatSides.get(activeBurner);
     if (!sides) return;
-    if (Math.abs(delta) >= threshold) sides.moved = true;
+    if (delta <= -threshold) sides.left = true;
+    if (delta >= threshold) sides.right = true;
   }
 
   function moveOnPreheatRail(event) {
@@ -226,17 +228,13 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
     }
     if (activeBurner && activeBurnerPointer !== null && pointers.has(activeBurnerPointer) &&
         activePreheatRail && secured && activeBurner.isBurning) {
-      const moved = constrainPreheatRail(activeBurner, preheatHomes.get(activeBurner), main);
-      const sides = preheatSides.get(activeBurner);
-      if (moved && sides?.moved) {
-        preheatedBurners.add(activeBurner);
-      }
+      constrainPreheatRail(activeBurner, preheatHomes.get(activeBurner), main);
     }
     const warming = temperature !== null && priorTemperature !== null && temperature - priorTemperature > .15;
     const oxygenReleased = priorOxygen !== null && source - priorOxygen > .015;
     const preheated = warm.some(burner => preheatedBurners.has(burner));
     const guidedHeater = warm.some(burner => preheatedBurners.has(burner) && heatsReagent(burner));
-    if (released && heating && secured && (mode !== "guided" || guidedHeater) && (warming || oxygenReleased)) {
+    if (released && heating && secured && (mode === "guided" ? guidedHeater : (warming || oxygenReleased))) {
       pass("heat", {preheated, ...(warming ? {temperature} : {sourceOxygen: source})});
     }
 
@@ -338,6 +336,8 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
         x: activeBurner.x,
         y: activeBurner.y,
         rotation: activeBurner.rotation,
+        global: activeBurner.toGlobal({x: 0, y: 0}),
+        platform: liftOf(activeBurner),
       });
       if (mode === "guided" && activeBurner.isBurning && !preheatedBurners.has(activeBurner) && main) {
         const objects = main.viewStack.eqChildren;
@@ -347,10 +347,10 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
         const setup = readyToHeat(tube, outlet);
         const charged = (tube?.medicineData?.solidAry?.KMnO4?.getMol?.() ?? 0) > 1e-8;
         const scale = main.viewStack.scale.x;
-        const target = tube && heatingPoints(tube).preheat;
+        const target = tube && heatingPoints(tube).reagent;
         activePreheatRail = charged && setup.clamped && setup.downward && setup.cotton && setup.sealed &&
           target && flameBelow(activeBurner.getLightOnPoint(), target, scale, 72, 46);
-        if (activePreheatRail) preheatSides.set(activeBurner, {moved: false});
+        if (activePreheatRail && !preheatSides.has(activeBurner)) preheatSides.set(activeBurner, {left: false, right: false});
       }
     }
   };
@@ -364,7 +364,7 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
       if (railDrag) recordPreheatEndpoint(event);
       if (railDrag) constrainPreheatRail(burner, home, main);
       const sides = preheatSides.get(burner);
-      if (railDrag && burner.isBurning && sides?.moved) {
+      if (railDrag && burner.isBurning && sides?.left && sides?.right) {
         preheatedBurners.add(burner);
       }
       activeBurner = null;
@@ -373,7 +373,9 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
       activePreheatStartX = 0;
       if (mode === "guided" && railDrag) {
         setTimeout(() => {
-          restoreBurnerHome(burner, home);
+          if (!observing || burner.destroyed) return;
+          if (preheatedBurners.has(burner) && home.platform) seatBurnerOnLift(burner, home.platform);
+          else restoreBurnerHome(burner, home);
           read();
         }, 0);
       } else {

@@ -1,5 +1,5 @@
-import {heatingPoints, flameBelow, flameGap, liftOf, tubeTilt} from "./nb.js?v=guided-layout-21";
-import {render} from "./guide-ui.js?v=guided-layout-21";
+import {heatingPoints, flameGap, tubeTilt} from "./nb.js?v=guided-layout-22";
+import {render} from "./guide-ui.js?v=guided-layout-22";
 
 const zone = document.querySelector("#lumen-canvas-zone");
 const canvas = () => document.querySelector("canvas");
@@ -250,55 +250,33 @@ function collectStageCue(main, items, sample, scale) {
   return heatCue(main, items, sample, scale) ?? collectCue(main, items, sample);
 }
 
-function heatCue(main, {burner, platform, support, tube}, sample, scale) {
-  const wick = burner.getLightOnPoint();
-  if (burner.isCovered()) {
-    return drag("uncap", "把灯帽取下并放到酒精灯左上方", ...remove(main, burner.head, center(burner.head), -180 * scale, -115 * scale));
-  }
+function heatCue(main, {burner, platform, tube}, sample, scale) {
+  if (!platform) return wait("find-lift", "请准备升降台");
   const points = heatingPoints(tube);
-  const lift = liftOf(burner) ?? platform;
-  if (!platform || !lift) return wait("find-lift", "请准备升降台，使火焰对准最终加热位置");
-  const seatedWick = () => {
-    const local = burner.toLocal(wick);
-    return platform.topUp.toGlobal({x: 9 + local.x, y: -70 + local.y});
-  };
-  const finalWick = seatedWick();
-  const horizontalTravel = points.reagent.x - finalWick.x;
-  if (Math.abs(horizontalTravel) > 78 * scale) {
-    const grip = position(platform, -86, 265);
-    const from = hitPoint(main, platform, grip);
-    return drag("align-lift-horizontal", "把升降台移到试管药品正下方，作为最终加热位置",
-      from, offset(from, horizontalTravel, 0), platform.getBounds());
-  }
-  if (!sample.preheated) {
-    if (!burner.isBurning) {
-      if (!burner.interactive || !burner.interactiveChildren) return wait("igniting", "酒精灯正在点燃，请稍候");
-      return tap("ignite", "点按灯芯，自动用火柴点燃酒精灯", wick, burner.lightOnRef);
-    }
-    const preheatWick = point(points.preheat.x, points.preheat.y + flameGap * scale);
-    if (Math.abs(wick.x - preheatWick.x) > 48 * scale ||
-        Math.abs(wick.y - preheatWick.y) > 40 * scale) {
-      return drag("move-burner-to-preheat-tail", "把酒精灯移到试管中段下方",
-        ...place(main, burner, wick, preheatWick, center(burner, .5, .72)));
-    }
-    const from = hitPoint(main, burner, center(burner, .5, .82));
-    return {id: "swing-preheat", kind: "drag", text: "在试管中段下方横向拖动酒精灯，完成预热",
-      from, to: offset(from, 36 * main.W / main.canvas.getBoundingClientRect().width, 0), focus: burner.getBounds()};
-  }
-  if (liftOf(burner) !== platform) {
-    const surface = platform.topUp;
-    const target = position(surface, 9, -70);
-    return drag("place-burner-on-lift", "预热完成，把酒精灯放到已对准位置的升降台上",
-      ...place(main, burner, center(burner, .5, .38), target, center(burner, .5, .38)));
-  }
-  if (!flameBelow(wick, points.reagent, scale, 78, 48)) {
-    const travel = points.reagent.y + flameGap * scale - wick.y;
-    const knob = lift.rotateAxleControl;
+  if (sample.preheated) return null;
+  // Keep the final heating position aligned while the learner adjusts only height.
+  const localWick = burner.toLocal(burner.getLightOnPoint());
+  const seatedWick = () => platform.topUp.toGlobal({x: 9 + localWick.x, y: -70 + localWick.y});
+  const horizontalTravel = points.reagent.x - seatedWick().x;
+  if (Math.abs(horizontalTravel) > 2 * scale) platform.x += horizontalTravel / scale;
+  const wick = burner.getLightOnPoint();
+  const travel = points.reagent.y + flameGap * scale - seatedWick().y;
+  if (!burner.isBurning && Math.abs(travel) > 14 * scale) {
+    const knob = platform.rotateAxleControl;
     const from = hitPoint(main, knob, position(knob));
-    return drag("raise-lift-for-heating", "向上调高升降台，使火焰外焰对准高锰酸钾",
+    return drag("adjust-lift-height", "上下调整升降台高度，使外焰能对准试管内的药品",
       from, offset(from, 0, travel), knob.getBounds());
   }
-  return null;
+  if (burner.isCovered()) {
+    return drag("uncap", "取下灯帽，准备点燃酒精灯", ...remove(main, burner.head, center(burner.head), -180 * scale, -115 * scale));
+  }
+  if (!burner.isBurning) {
+    if (!burner.interactive || !burner.interactiveChildren) return wait("igniting", "酒精灯正在点燃，请稍候");
+    return tap("ignite", "点按灯芯，自动用火柴点燃酒精灯", wick, burner.lightOnRef);
+  }
+  const from = hitPoint(main, burner, center(burner, .5, .82));
+  return {id: "swing-preheat", kind: "shake", text: "左右移动酒精灯进行预热，完成后松手，酒精灯会自动回到升降台上",
+    from, to: offset(from, 36 * main.W / main.canvas.getBoundingClientRect().width, 0), focus: burner.getBounds()};
 }
 
 function collectCue(main, {outlet, flume, bottles}, sample) {
