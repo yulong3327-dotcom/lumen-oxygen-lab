@@ -1,9 +1,11 @@
-import {flameBelow, heatingPoints, runtime, liftOf, seatBurnerOnLift} from "./nb.js?v=guided-layout-23";
-import {steps} from "./steps.js?v=guided-layout-23";
+import {flameBelow, heatingPoints, runtime, liftOf, seatBurnerOnLift} from "./nb.js?v=guided-layout-24";
+import {steps} from "./steps.js?v=guided-layout-24";
 
 export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resume} = {}) {
   const oxygenRich = .65;
   const purgeDuration = 900;
+  const waterAtBottleMouth = 2;
+  const collectionStallTime = 18000;
   const completed = new Set(resume?.completed ?? []);
   const burnersSeen = new WeakMap();
   const usedBurners = new WeakSet();
@@ -244,21 +246,32 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
     if (!warm.length && !collectedOutlet) purgedOutlet = null;
 
     const bottle = outlet?.currentContainer;
+    const waterRemaining = isBottle(bottle) ? water(bottle) : null;
     if (released && isBottle(bottle) && !collectedOutlet) {
       const inverted = Math.cos(bottle.rotation) < -.98;
       if (collecting?.bottle !== bottle) {
         const inFlume = isFlume(bottle.currentContainer) || isFlume(bottle.parent);
-        collecting = {bottle, waterAtEntry: water(bottle),
+        collecting = {bottle, waterAtEntry: waterRemaining,
+          lastWater: waterRemaining, lastProgressAt: now,
           purged: heating && purgedOutlet === outlet && inverted && inFlume};
         if (observed && previousVessel !== bottle && !collecting.purged) {
           error("collect", "early-collection", "请把装满水的集气瓶倒置在水槽内，等加热排气后再接入导管。");
         }
       }
-      if (collecting.purged && collecting.waterAtEntry - water(bottle) > .01 && density(bottle) > .9 && water(bottle) < 2) {
+      if (collecting.lastWater - waterRemaining >= .025) {
+        collecting.lastWater = waterRemaining;
+        collecting.lastProgressAt = now;
+      }
+      if (collecting.purged && collecting.waterAtEntry - waterRemaining > .01 &&
+          density(bottle) > .9 && waterRemaining < waterAtBottleMouth) {
         collectedOutlet = outlet;
-        pass("collect", {oxygen: density(bottle), water: water(bottle)});
+        pass("collect", {oxygen: density(bottle), water: waterRemaining});
       }
     } else if (!isBottle(bottle)) {
+      if (collecting && !collectedOutlet) {
+        purgedOutlet = null;
+        ventingSince = null;
+      }
       collecting = null;
     }
     if (released && observed && heating && !collectedOutlet && isBottle(previousVessel) && previousWet && isDry(outlet)) {
@@ -269,7 +282,7 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
       previousWet = Boolean(wetOutlet);
     }
 
-    if (stepId === "withdraw" && wetOutlet && bottles.some(item => density(item) > .9 && water(item) < 2)) {
+    if (stepId === "withdraw" && wetOutlet && bottles.some(item => density(item) > .9 && water(item) < waterAtBottleMouth)) {
       collectedOutlet ??= wetOutlet;
     }
     if (released && isDry(collectedOutlet) && withdrawnOutlet !== collectedOutlet) {
@@ -304,6 +317,11 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
     }
 
     const preheatProgress = warm.map(burner => preheatSides.get(burner)).find(Boolean);
+    const pendingCollection = !collectedOutlet && collecting?.purged && collecting.bottle === bottle;
+    const collectionProgress = pendingCollection ? Math.max(0, Math.min(99, Math.floor(
+      100 * (collecting.waterAtEntry - waterRemaining) /
+        Math.max(.01, collecting.waterAtEntry - waterAtBottleMouth),
+    ))) : null;
     onSample?.({
       leakObserved: checkedForLeaks === outlet && Boolean(outlet) && now >= bubbleUntil,
       leakBubbles: Boolean(showingBubbles),
@@ -316,6 +334,8 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
       secured,
       heating,
       collectionWasEarly: Boolean(collecting && !collecting.purged),
+      collectionProgress,
+      collectionStalled: Boolean(pendingCollection && now - collecting.lastProgressAt >= collectionStallTime),
       collected: Boolean(collectedOutlet),
       withdrawn: Boolean(withdrawnOutlet) || (stepId === "stop" && isDry(outlet)),
     });

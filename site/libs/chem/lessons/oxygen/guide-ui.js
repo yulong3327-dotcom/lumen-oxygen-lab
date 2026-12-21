@@ -50,7 +50,7 @@ export function render(cue) {
 
   if (text !== (lastCue?.text || "")) {
     noteText.textContent = text;
-    announcement.textContent = text;
+    if (key !== "collecting" || lastCue?.key !== key) announcement.textContent = text;
     note.hidden = !text;
   }
 

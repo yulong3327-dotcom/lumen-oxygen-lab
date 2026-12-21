@@ -1,7 +1,7 @@
-import {loadScene} from "./nb.js?v=guided-layout-23";
-import {observeRun} from "./observe-run.js?v=guided-layout-23";
-import {start as startGuide} from "./guide.js?v=guided-layout-23";
-import {steps} from "./steps.js?v=guided-layout-23";
+import {loadScene} from "./nb.js?v=guided-layout-24";
+import {observeRun} from "./observe-run.js?v=guided-layout-24";
+import {start as startGuide} from "./guide.js?v=guided-layout-24";
+import {steps} from "./steps.js?v=guided-layout-24";
 
 const transferQuestion = {
   prompt: "另一套制氧装置改用向上排空气法收集。怎样判断氧气已经收集满？",

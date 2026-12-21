@@ -1,5 +1,5 @@
-import {heatingPoints, flameGap, tubeTilt} from "./nb.js?v=guided-layout-23";
-import {render} from "./guide-ui.js?v=guided-layout-23";
+import {heatingPoints, flameGap, tubeTilt} from "./nb.js?v=guided-layout-24";
+import {render} from "./guide-ui.js?v=guided-layout-24";
 
 const zone = document.querySelector("#lumen-canvas-zone");
 const canvas = () => document.querySelector("canvas");
@@ -305,10 +305,15 @@ function heatCue(main, {burner, platform, tube}, sample, scale) {
 function collectCue(main, {outlet, flume, bottles}, sample) {
   const vessel = outlet.currentContainer;
   if (vessel && bottles.includes(vessel)) {
-    if (sample.collectionWasEarly) {
-      return immerseCue(main, {outlet, flume}, "resume-purge", "把导管口移回水槽排气，等气泡连续冒出");
+    if (sample.collectionWasEarly || sample.collectionStalled) {
+      const instruction = sample.collectionStalled
+        ? "集气水位暂未变化。把导管口移回水槽，观察气泡后再接入集气瓶"
+        : "把导管口移回水槽排气，等气泡连续冒出";
+      return immerseCue(main, {outlet, flume}, "resume-purge", instruction);
     }
-    return wait("collecting", "观察气体进入集气瓶，瓶内水位逐渐下降");
+    const progress = sample.collectionProgress;
+    return wait("collecting", progress == null ? "观察气体进入集气瓶，瓶内水位逐渐下降"
+      : `正在排水集气（${progress}%），待水位降至瓶口再移出导管`);
   }
   const source = outletGrab(outlet);
   const tip = position(outlet.dripArea);
@@ -431,10 +436,13 @@ function viewportCue(main, cue) {
     value.x >= area.left && value.x <= area.right && value.y >= area.top && value.y <= area.bottom;
   if (!visible(from) || document.elementFromPoint(from.x, from.y) !== canvas() ||
       (cue.kind !== "tap" && !to)) {
+    if (document.querySelector('#toggle-panel[aria-expanded="true"], #toggle-equipment[aria-expanded="true"]')) {
+      return wait(cue.id, "请先收起课例任务或器材库，再按提示操作");
+    }
     return wait(cue.id, cue.text);
   }
   if (destination && (!visible(to) || !visible(destination))) {
-    return wait(cue.id, "把相关器材移到台面中央，再继续操作");
+    return wait(cue.id, "操作位置超出台面。请收起侧栏或重置台面后继续");
   }
   if (cue.kind === "shake") {
     const room = Math.min(from.x - area.left, area.right - from.x) - 8;
@@ -567,11 +575,13 @@ export function start({scene, evidence}) {
     if (isEquipmentCard(event.target)) block(event);
   };
   const up = event => {
+    if (!pointers.delete(event.pointerId)) return;
     snapGuidedDrag(event);
-    if (pointers.delete(event.pointerId)) settleUntil = performance.now() + 360;
+    settleUntil = performance.now() + 360;
   };
   const cancel = event => {
-    if (pointers.delete(event.pointerId)) settleUntil = performance.now() + 360;
+    if (!pointers.delete(event.pointerId)) return;
+    settleUntil = performance.now() + 360;
     guidedDrag = null;
   };
   const clear = () => {

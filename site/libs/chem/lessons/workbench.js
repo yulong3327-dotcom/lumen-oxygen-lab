@@ -1,5 +1,5 @@
-import * as bench from "./oxygen/nb.js?v=guided-layout-23";
-import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-23";
+import * as bench from "./oxygen/nb.js?v=guided-layout-24";
+import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-24";
 import {setupEquipmentTouch} from "./oxygen/equipment-touch.js";
 
 const options = new URLSearchParams(location.search);
@@ -325,7 +325,9 @@ function startRun(nextMode, showTask = true) {
   errors = [];
   correctionEvidence = new Map();
   reviewQueue = [];
-  setDrawerOpen("task", showTask && (!matchMedia("(orientation: portrait)").matches || !compact.matches || mode !== "guided"));
+  const compactGuided = mode === "guided" && compact.matches &&
+    (isOxygen || matchMedia("(orientation: portrait)").matches);
+  setDrawerOpen("task", showTask && !compactGuided);
   activeScene = undefined;
   void loadScene();
 }
@@ -386,7 +388,7 @@ panel.addEventListener("click", event => {
   }
   if (event.target.id === "repeat-step" && !loadingScene && phase === "retry" && !retrySceneActive && reviewQueue.length) {
     retrySceneActive = true;
-    if (compact.matches && matchMedia("(orientation: portrait)").matches) setDrawerOpen("task", false);
+    if (compact.matches && (isOxygen || matchMedia("(orientation: portrait)").matches)) setDrawerOpen("task", false);
     void loadScene(reviewQueue[0].step.id);
   }
   if (event.target.id === "start-transfer" && phase === "retry" && !reviewQueue.length) {

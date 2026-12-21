@@ -231,6 +231,12 @@ body.lumen-oxygen.equipment-closed { --right-inset: 12px; }
   .lumen-scene-status { inset: auto 12px 55px auto; max-width: min(250px, calc(100% - 24px)); }
 }
 
+@media (min-width: 540px) and (max-width: 700px) and (orientation: landscape) {
+  body.lumen-oxygen { --left-width: min(258px, 39vw); --right-width: min(298px, 42vw); }
+  body.lumen-oxygen:not(.task-closed) { --left-inset: calc(var(--left-width) + 24px); }
+  body.lumen-oxygen:not(.equipment-closed) { --right-inset: calc(var(--right-width) + 24px); }
+}
+
 html:has(body.lumen-oxygen) { overflow: hidden; }
 .lumen-panel h2 { font-size: 22px; letter-spacing: -.035em; line-height: 1.28; margin-bottom: 8px; }
 .lumen-panel h3 { font-size: 15px; }
