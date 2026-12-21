@@ -1,5 +1,5 @@
-import {heatingPoints, flameGap, tubeTilt} from "./nb.js?v=guided-layout-24";
-import {render} from "./guide-ui.js?v=guided-layout-24";
+import {heatingPoints, flameGap, tubeTilt} from "./nb.js?v=guided-layout-25";
+import {render} from "./guide-ui.js?v=guided-layout-25";
 
 const zone = document.querySelector("#lumen-canvas-zone");
 const canvas = () => document.querySelector("canvas");

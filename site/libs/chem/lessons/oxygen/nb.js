@@ -1,10 +1,10 @@
 const lessonAssets = "/libs/chem/lessons/oxygen/";
 const workbenchColor = 0xcbdcf0;
-const liftSceneVersion = "?v=guided-layout-24";
+const liftSceneVersion = "?v=guided-layout-25";
 const scenePaths = Object.freeze({
   prepared: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   equipment: `${lessonAssets}scene-equipment.json${liftSceneVersion}`,
-  display: `${lessonAssets}scene-free.json?v=guided-layout-24`,
+  display: `${lessonAssets}scene-free.json?v=guided-layout-25`,
   leak: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   load: `${lessonAssets}scene-load.json${liftSceneVersion}`,
   secure: `${lessonAssets}scene-secure.json${liftSceneVersion}`,
@@ -15,7 +15,7 @@ const scenePaths = Object.freeze({
   test: `${lessonAssets}scene-test.json${liftSceneVersion}`,
 });
 const portraitWorkbench = matchMedia("(max-width: 900px) and (orientation: portrait)");
-const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-24`;
+const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-25`;
 // Default mass for one guided scoop of potassium permanganate.
 const oxygenScoopGrams = 15;
 export const flameGap = 140;
@@ -406,7 +406,7 @@ export function snapshot() {
   const payload = engine.main.execute(engine.commands.SAVE_DATA, { noImgData: true });
   const data = typeof payload === "string" ? JSON.parse(payload) : payload;
   const burners = new Map(engine.main.viewStack.eqChildren
-    .filter(item => item.name === "AlcoholBurner").map(item => [item.uuid, item.isBurning]));
+    .filter(item => item.name === "AlcoholBurner").map(item => [item.getUUID(), item.isBurning]));
   function recordFlames(items) {
     for (const item of items ?? []) {
       if (item.name === "AlcoholBurner" && burners.has(item.uuid)) {
