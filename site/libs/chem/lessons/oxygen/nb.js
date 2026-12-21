@@ -1,10 +1,13 @@
+import {benchContact, consumeGuidedContact, findRestingPlacement, limitPlacement, placementLimits,
+  restingBody, usesTabletop} from "./bench-placement.js?v=1";
+
 const lessonAssets = "/libs/chem/lessons/oxygen/";
 const workbenchColor = 0xcbdcf0;
-const liftSceneVersion = "?v=guided-layout-25";
+const liftSceneVersion = "?v=guided-layout-26";
 const scenePaths = Object.freeze({
   prepared: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   equipment: `${lessonAssets}scene-equipment.json${liftSceneVersion}`,
-  display: `${lessonAssets}scene-free.json?v=guided-layout-25`,
+  display: `${lessonAssets}scene-free.json?v=guided-layout-26`,
   leak: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   load: `${lessonAssets}scene-load.json${liftSceneVersion}`,
   secure: `${lessonAssets}scene-secure.json${liftSceneVersion}`,
@@ -15,7 +18,7 @@ const scenePaths = Object.freeze({
   test: `${lessonAssets}scene-test.json${liftSceneVersion}`,
 });
 const portraitWorkbench = matchMedia("(max-width: 900px) and (orientation: portrait)");
-const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-25`;
+const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-26`;
 // Default mass for one guided scoop of potassium permanganate.
 const oxygenScoopGrams = 15;
 export const flameGap = 140;
@@ -25,6 +28,8 @@ const burnerSeatY = -70;
 const burnersWithLiftSeat = new WeakSet();
 export const tubeTilt = 95 * Math.PI / 180;
 const benchZone = document.querySelector("#lumen-canvas-zone");
+const tabletopEdge = benchZone?.querySelector(".lumen-tabletop-edge");
+const isOxygen = new URLSearchParams(location.search).get("lesson") === "oxygen";
 let nextLoad = 0;
 let removeLiftControl;
 let stopBenchBounds;
@@ -307,54 +312,137 @@ function setupPaperSnap(main) {
 
 function enforceBenchBounds(main, constrainAtRest = true) {
   const tracked = new Map();
-  const constrain = item => {
+  const layer = main.viewStack.eqLayer;
+  const events = window.NBDrag?.event;
+  const start = events?.START_DRAG ?? "startDrag";
+  const move = events?.DRAG_MOVE ?? "dragMove";
+  const stop = events?.STOP_DRAG ?? "stopDrag";
+  const usePlacement = isOxygen && Boolean(tabletopEdge);
+  let active = true;
+  let initialized = false;
+  let hintTimer;
+
+  function hint(kind, text) {
+    benchZone.dataset.placement = kind;
+    benchZone.dataset.placementNote = text;
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => {
+      delete benchZone.dataset.placement;
+      delete benchZone.dataset.placementNote;
+    }, 1600);
+  }
+
+  function idle(item) {
+    return !item.isTouchDown && !item.isDragging && !item.isMoving && !item.plugAnimation &&
+      !window.TweenMax?.isTweening(item);
+  }
+
+  function constrain(item, {separate = false, feedback = false, home} = {}) {
     if (!item.parent || (item.getEqLayer && item.parent !== item.getEqLayer()) || item.name === "RubberCatheter") return;
     const area = benchZone.getBoundingClientRect();
     const canvas = main.canvas.getBoundingClientRect();
-    if (!area.width || !canvas.width) return;
-    const bound = item.getBounds();
-    const left = (area.left + 6 - canvas.left) * main.W / canvas.width;
-    const right = (area.right - 6 - canvas.left) * main.W / canvas.width;
-    const top = (area.top + 6 - canvas.top) * main.H / canvas.height;
-    const bottom = (area.bottom - 6 - canvas.top) * main.H / canvas.height;
-    const shift = (start, size, min, max) => size > max - min
-      ? (min + max) / 2 - start - size / 2
-      : Math.max(min - start, Math.min(0, max - start - size));
-    const dx = shift(bound.x, bound.width, left, right);
-    const dy = shift(bound.y, bound.height, top, bottom);
-    if (Math.abs(dx) < .1 && Math.abs(dy) < .1) return;
+    if (!area.width || !area.height || !canvas.width || !canvas.height) return;
+    if (item.parent !== layer && usePlacement) return;
+    const scaleX = main.W / canvas.width;
+    const scaleY = main.H / canvas.height;
+    const surface = {
+      left: (area.left + 6 - canvas.left) * scaleX,
+      right: (area.right - 6 - canvas.left) * scaleX,
+      top: (area.top + 6 - canvas.top) * scaleY,
+      bottom: (area.bottom - 6 - canvas.top) * scaleY,
+    };
+    const body = item.getBounds();
+    const onTable = usePlacement && usesTabletop(item, layer);
+    const contact = onTable ? benchContact(item, body) : body;
+    const tabletop = onTable ? (tabletopEdge.getBoundingClientRect().top + 3 - canvas.top) * scaleY : surface.top;
+    const limits = placementLimits(body, contact, surface, tabletop);
+    if (onTable && feedback && contact.y + contact.height < tabletop - 2 * scaleY) {
+      hint("wall", "请把器材底部留在台面上");
+    }
+    let shift = limitPlacement(limits);
     const origin = item.toGlobal({x: 0, y: 0});
-    item.position.copy(item.parent.toLocal({x: origin.x + dx, y: origin.y + dy}));
+    if (separate && onTable && body.width && body.height) {
+      const blockers = main.viewStack.eqChildren.flatMap(other => {
+        if (other === item || !other.visible || other.destroyed || !usesTabletop(other, layer) || !idle(other)) return [];
+        const rect = other.getBounds();
+        return rect.width && rect.height ? [restingBody(other, rect, benchContact(other, rect))] : [];
+      });
+      const last = home && layer.toGlobal(home);
+      const clear = findRestingPlacement(restingBody(item, body, contact), blockers, limits, 3 * scaleY,
+        last && {x: last.x - origin.x, y: last.y - origin.y});
+      if (clear) {
+        if (feedback && Math.hypot(clear.x - shift.x, clear.y - shift.y) > 2 * scaleY) {
+          hint("overlap", "已将器材放到旁边的空位");
+        }
+        shift = clear;
+      } else if (last) {
+        shift = limitPlacement(limits, last.x - origin.x, last.y - origin.y);
+        if (feedback) hint("overlap", "这里没有空位，器材已放回原处");
+      }
+    }
+    if (Math.abs(shift.x) < .1 && Math.abs(shift.y) < .1) return;
+    item.position.copy(item.parent.toLocal({x: origin.x + shift.x, y: origin.y + shift.y}));
     if (item.isDragging) item.checkCollision?.();
-  };
+  }
+
+  function settle(item, entry, separate, home, feedback) {
+    cancelAnimationFrame(entry.frame);
+    const deadline = performance.now() + 850;
+    function check() {
+      if (!active || main.isRestoring || !item.parent || item.destroyed) return;
+      if (!idle(item)) {
+        if (performance.now() < deadline) entry.frame = requestAnimationFrame(check);
+        return;
+      }
+      constrain(item, {separate, home, feedback});
+    }
+    entry.frame = requestAnimationFrame(check);
+  }
+
   function scan() {
     if (main.isRestoring) return;
     for (const item of main.viewStack.eqChildren) {
       installBurnerLiftSeat(item);
       for (const object of [item, item.head]) {
         if (!object?.on || !object.parent || tracked.has(object)) continue;
-        const check = () => constrain(object);
-        object.on("dragMove", check);
-        object.on("stopDrag", check);
-        tracked.set(object, check);
+        const entry = {home: null, frame: 0};
+        entry.begin = () => {
+          cancelAnimationFrame(entry.frame);
+          entry.home = layer.toLocal(object.toGlobal({x: 0, y: 0}));
+        };
+        entry.move = () => constrain(object, {feedback: usePlacement});
+        entry.stop = () => {
+          const guided = usePlacement && consumeGuidedContact(object);
+          if (usePlacement) settle(object, entry, !guided, entry.home, true);
+          else constrain(object);
+          entry.home = null;
+        };
+        object.on(start, entry.begin).on(move, entry.move).on(stop, entry.stop);
+        tracked.set(object, entry);
+        if (usePlacement && initialized && object === item && idle(object)) settle(object, entry, true);
       }
     }
-    for (const [object, check] of tracked) {
+    for (const [object, entry] of tracked) {
       if (!object.parent || object.destroyed) {
+        cancelAnimationFrame(entry.frame);
         tracked.delete(object);
-      } else if (constrainAtRest && !object.isDragging && object.parent === main.viewStack.eqLayer &&
-          !window.TweenMax?.isTweening(object)) {
-        check();
+      } else if (constrainAtRest && object.parent === layer && idle(object)) {
+        constrain(object);
       }
     }
+    initialized = true;
   }
   scan();
   const timer = setInterval(scan, 100);
   return () => {
+    active = false;
     clearInterval(timer);
-    for (const [item, check] of tracked) {
-      item.off("dragMove", check);
-      item.off("stopDrag", check);
+    clearTimeout(hintTimer);
+    delete benchZone.dataset.placement;
+    delete benchZone.dataset.placementNote;
+    for (const [item, entry] of tracked) {
+      cancelAnimationFrame(entry.frame);
+      item.off(start, entry.begin).off(move, entry.move).off(stop, entry.stop);
     }
   };
 }

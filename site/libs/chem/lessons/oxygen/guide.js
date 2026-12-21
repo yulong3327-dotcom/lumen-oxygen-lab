@@ -1,5 +1,9 @@
-import {heatingPoints, flameGap, tubeTilt} from "./nb.js?v=guided-layout-25";
-import {render} from "./guide-ui.js?v=guided-layout-25";
+import {heatingPoints, flameGap, tubeTilt} from "./nb.js?v=guided-layout-26";
+import {render} from "./guide-ui.js?v=guided-layout-26";
+import {allowGuidedContact} from "./bench-placement.js?v=1";
+
+const contactCues = new Set(["wrap-towel", "take-powder", "fill-paper", "add-powder", "insert-paper",
+  "add-cotton", "clamp-tube", "cover-bottle", "light-stick", "move-match", "test-oxygen"]);
 
 const zone = document.querySelector("#lumen-canvas-zone");
 const canvas = () => document.querySelector("canvas");
@@ -521,6 +525,7 @@ export function start({scene, evidence}) {
     if (!cue.to) return;
     const distance = Math.hypot(event.clientX - cue.to.x, event.clientY - cue.to.y);
     if (distance > 72 || drag.item.destroyed || !drag.item.parent) return;
+    if (contactCues.has(cue.id)) allowGuidedContact(drag.item);
     const rect = canvas().getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const main = window.chemicalMain;
