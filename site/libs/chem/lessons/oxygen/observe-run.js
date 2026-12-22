@@ -1,5 +1,5 @@
-import {flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-30";
-import {steps} from "./steps.js?v=guided-layout-30";
+import {flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-32";
+import {steps} from "./steps.js?v=guided-layout-32";
 
 export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resume, correctMistakes, paused} = {}) {
   const oxygenRich = .65;
@@ -179,6 +179,9 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
       }
       if (resume.sample.heating) warm.forEach(burner => usedBurners.add(burner));
       if (resume.sample.loaded && tube) reagentAdded.add(tube);
+      if (resume.sample.collection && isBottle(outlet.currentContainer)) {
+        collecting = {...resume.sample.collection, bottle: outlet.currentContainer, lastProgressAt: now};
+      }
     }
 
     const testingSeal = towel && flumeOutlet && placement.sealed && !warm.length;
@@ -364,6 +367,7 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
       heating,
       collectionWasEarly: Boolean(collecting && !collecting.purged),
       collectionProgress,
+      collection: pendingCollection ? {purged: true, waterAtEntry: collecting.waterAtEntry, lastWater: collecting.lastWater} : null,
       collectionStalled: Boolean(pendingCollection && now - collecting.lastProgressAt >= collectionStallTime),
       collected: Boolean(collectedOutlet),
       withdrawn: Boolean(withdrawnOutlet) || (stepId === "stop" && isDry(outlet)),

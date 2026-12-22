@@ -1,5 +1,5 @@
-import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge} from "./nb.js?v=guided-layout-30";
-import {render} from "./guide-ui.js?v=guided-layout-30";
+import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge} from "./nb.js?v=guided-layout-32";
+import {render} from "./guide-ui.js?v=guided-layout-32";
 
 const contactCues = new Set(["wrap-towel", "take-powder", "fill-paper", "add-powder", "insert-paper",
   "add-cotton", "clamp-tube", "cover-bottle", "light-stick", "move-match", "test-oxygen"]);
@@ -289,13 +289,19 @@ function heatCue(main, {burner, platform, tube}, sample, scale) {
   const points = heatingPoints(tube);
   if (sample.preheated) return null;
   if (burner.lumenPreheatReturning) return wait("return-burner", "酒精灯正在回到升降台");
-  // Keep the final heating position aligned while the learner adjusts only height.
-  const localWick = burner.toLocal(burner.getLightOnPoint());
-  const seatedWick = () => platform.topUp.toGlobal({x: 9 + localWick.x, y: -70 + localWick.y});
-  const horizontalTravel = points.reagent.x - seatedWick().x;
-  if (Math.abs(horizontalTravel) > 2 * scale) platform.x += horizontalTravel / scale;
   const wick = burner.getLightOnPoint();
-  const travel = points.reagent.y + flameGap * scale - seatedWick().y;
+  if (burner.parent !== platform.topUp) {
+    return drag("seat-burner", "把酒精灯放到升降台上",
+      ...place(main, burner, position(burner), position(platform.topUp, 9, -70), center(burner, .5, .82)));
+  }
+  const horizontalTravel = points.reagent.x - wick.x;
+  if (Math.abs(horizontalTravel) > 60 * scale) {
+    const grip = platform.lumenBaseGrip ?? platform.bottomDown;
+    const from = hitPoint(main, grip, center(grip));
+    return drag("align-lift", "左右移动升降台底座，让酒精灯对准试管里的药品",
+      from, offset(from, horizontalTravel, 0), platform.getBounds());
+  }
+  const travel = points.reagent.y + flameGap * scale - wick.y;
   if (!burner.isBurning && Math.abs(travel) > 14 * scale) {
     const knob = platform.rotateAxleControl;
     const from = hitPoint(main, knob, position(knob));
@@ -417,16 +423,17 @@ function activeCue(main, scene, sample, evidence) {
   const items = equipment(main);
   const scale = main.viewStack.scale.x;
   if (scene === "test") return testCue(main, items, scale);
+  const isFullRun = scene === "prepared" || scene === "equipment";
   const stages = {
     leak: () => leakCue(main, items, sample, scale),
     load: () => loadCue(main, items, scale),
     secure: () => secureCue(main, items),
     heat: () => heatCue(main, items, sample, scale) ?? wait("heating", "观察药品受热，等导管开始排气"),
-    collect: () => collectStageCue(main, items, sample, scale),
+    collect: () => isFullRun && evidence("heat")?.result === "pass" && sample.heating
+      ? collectCue(main, items, sample) : collectStageCue(main, items, sample, scale),
     withdraw: () => stopCue(main, items, scale),
     stop: () => stopCue(main, items, scale),
   };
-  const isFullRun = scene === "prepared" || scene === "equipment";
   const step = isFullRun ? Object.keys(stages).find(id => evidence(id)?.result !== "pass") : scene;
   if (!step) return null;
   if (!items.tube || !items.outlet || !items.flume || !items.burner) {
@@ -487,10 +494,8 @@ export function start({scene, evidence, revealBench, independent = false, showIm
   let settleUntil = 0;
   const pointers = new Set();
   let guidedDrag = null;
-  let blockedSince;
   let waitingSince;
   let waitingKey;
-  let triedFit = false;
   let cueKey;
   let revealAt = Infinity;
   let revealNext = showImmediately;
@@ -623,8 +628,6 @@ export function start({scene, evidence, revealBench, independent = false, showIm
       revealNext = true;
     }
     requestAnimationFrame(fit);
-    triedFit = true;
-    blockedSince = performance.now();
   };
   const update = () => {
     const main = window.chemicalMain;
@@ -647,19 +650,9 @@ export function start({scene, evidence, revealBench, independent = false, showIm
         waitingKey = lastCue?.id;
         waitingSince = now;
       }
-      if (lastCue?.blocked) {
-        blockedSince ??= now;
-        if (!triedFit && now - blockedSince > 1200) {
-          triedFit = true;
-          fit();
-        }
-      } else {
-        blockedSince = undefined;
-        triedFit = false;
-      }
       if (recover) recover.hidden = !lastCue?.blocked && now - waitingSince < 15000;
       const awaitingHint = independent && lastCue && lastCue.kind !== "wait" && now < revealAt;
-      render(awaitingHint ? wait("try-first", "可以先试一试，小手稍后出现") : lastCue);
+      render(awaitingHint ? null : lastCue);
     } else if (!paused) {
       render(null);
     }

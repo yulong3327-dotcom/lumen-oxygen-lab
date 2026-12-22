@@ -1,5 +1,5 @@
-import * as bench from "./oxygen/nb.js?v=guided-layout-30";
-import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-30";
+import * as bench from "./oxygen/nb.js?v=guided-layout-32";
+import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-32";
 import {setupEquipmentTouch} from "./oxygen/equipment-touch.js";
 
 const options = new URLSearchParams(location.search);
@@ -211,15 +211,15 @@ function stopObservingScene() {
   guide = undefined;
 }
 
-function startObservingScene(undo) {
+function startObservingScene(undo, {handoff = false, resume = undo?.resume} = {}) {
   const retry = phase === "retry";
   if (mode === "guided" || retry) {
     if (isOxygen) document.body.dataset.oxygenGuidance = "";
     guide = lesson.startGuide({
-      scene: activeScene,
+      scene: handoff || (isOxygen && activeScene === "display" && mode === "guided") ? "prepared" : activeScene,
       evidence: id => (retry ? correctionEvidence : firstAttemptEvidence).get(id),
       independent: isOxygen && mode === "guided" && !retry,
-      showImmediately: Boolean(undo),
+      showImmediately: Boolean(undo) || handoff,
       paused: () => Boolean(operationWarning),
       revealBench() {
         setDrawerOpen("task", false);
@@ -227,7 +227,6 @@ function startObservingScene(undo) {
       },
     });
   }
-  const resume = lastActionCheckpoint?.resume;
   unsubscribeFromScene = lesson.observeRun(recordEvidence, sample => {
     latestSample = sample;
     guide?.observe(sample);
@@ -238,6 +237,17 @@ function startObservingScene(undo) {
     stepId: retry ? reviewQueue[0]?.step.id : undefined,
     resume,
   });
+}
+
+function continueWithGuide() {
+  const resume = {completed: [...firstAttemptEvidence.keys()], sample: latestSample};
+  stopObservingScene();
+  mode = "guided";
+  lastActionCheckpoint = null;
+  operationWarning = null;
+  warning.hidden = true;
+  render();
+  startObservingScene(undefined, {handoff: true, resume});
 }
 
 async function loadScene(nextScene = activeScene, undo) {
@@ -431,6 +441,10 @@ panel.addEventListener("click", event => {
 document.querySelector(".mode-picker").addEventListener("click", async event => {
   const next = event.target.closest("[data-mode]")?.dataset.mode;
   if (!next || next === mode || loadingScene) return;
+  if (isOxygen && phase === "work" && !sceneError && mode === "free" && next === "guided") {
+    continueWithGuide();
+    return;
+  }
   if (phase === "report" || await confirmAction("切换实验模式", "切换后将开始一轮新的实验。", "切换")) startRun(next);
 });
 reset.addEventListener("click", async () => {

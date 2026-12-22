@@ -139,7 +139,10 @@ export function drawTestTubeRim(item) {
   // transforms, connection points, and pointer events.
   const diameter = glass.width * profile.mouthFraction;
   rim.position.set(bg.x + glass.x, bg.y + glass.y);
-  rim.scale.set(diameter / resolution);
+  // PIXI adjusts the logical size of generated textures to its renderer
+  // resolution. Match the actual glass artwork diameter at every DPI.
+  const rimScale = diameter / texture.orig.width;
+  rim.scale.set(rimScale);
   rim.alpha = bg.alpha * glass.alpha;
   rim.visible = true;
   if (item.getChildIndex(stopper) < item.getChildIndex(bg)) {

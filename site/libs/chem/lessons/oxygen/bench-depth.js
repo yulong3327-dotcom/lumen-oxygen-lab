@@ -1,7 +1,7 @@
 import {updateBenchOverlap} from "./bench-depth-order.js?v=bench-art-4";
 import {updateBenchWater} from "./bench-water.js?v=bottle-rotation-3";
 import {projectBottleGraduations} from "./bench-graduation.js?v=bottle-rotation-3";
-import {drawBottleAttachments, drawTestTubeStopper} from "./bench-attachments.js?v=bottle-rotation-3";
+import {drawBottleAttachments, drawTestTubeStopper} from "./bench-attachments.js?v=stopper-rim-4";
 import {installBenchEquipmentScale, restoreBenchEquipmentScale} from "./bench-equipment-scale.js?v=funnel-fit-3";
 import {pruneBenchFlames, updateBenchFlame} from "./bench-flame.js?v=flame-occlusion-4";
 import {installBenchLiftDepth} from "./bench-lift-depth.js?v=1";
