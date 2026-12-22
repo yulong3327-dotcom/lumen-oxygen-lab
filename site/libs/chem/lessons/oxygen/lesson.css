@@ -170,6 +170,21 @@ body.lumen-oxygen.equipment-closed { --right-inset: 12px; }
   height: 0;
   pointer-events: none;
 }
+.lumen-tabletop-edge span { display: none; }
+body[data-oxygen-guidance] .lumen-tabletop-edge {
+  border-top: 1px dashed #44678683;
+}
+body[data-oxygen-guidance] .lumen-tabletop-edge span {
+  display: block;
+  position: absolute;
+  right: 7px;
+  bottom: 3px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #f1f7fbe8;
+  color: #234564;
+  font-size: 10px;
+}
 #lumen-canvas-zone[data-placement="wall"] .lumen-tabletop-edge {
   border-top: 1px dashed #215881ad;
 }

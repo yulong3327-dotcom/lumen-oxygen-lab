@@ -220,6 +220,19 @@
   text-align: center;
 }
 
+.lumen-guide-recover {
+  position: fixed;
+  z-index: 1004;
+  right: var(--right-inset);
+  bottom: calc(var(--bench-bottom) + 8px);
+  border: 1px solid #a9cce3;
+  border-radius: 7px;
+  padding: 6px 9px;
+  color: #165d88;
+  background: #f8fbfd;
+  cursor: pointer;
+}
+
 .lumen-guide-announcement {
   position: absolute;
   width: 1px;

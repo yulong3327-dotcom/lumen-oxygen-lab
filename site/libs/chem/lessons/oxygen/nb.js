@@ -4,11 +4,11 @@ import {lockGlassShape} from "./rigid-glass.js?v=1";
 
 const lessonAssets = "/libs/chem/lessons/oxygen/";
 const workbenchColor = 0xcbdcf0;
-const liftSceneVersion = "?v=guided-layout-27";
+const liftSceneVersion = "?v=guided-layout-28";
 const scenePaths = Object.freeze({
   prepared: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   equipment: `${lessonAssets}scene-equipment.json${liftSceneVersion}`,
-  display: `${lessonAssets}scene-free.json?v=guided-layout-27`,
+  display: `${lessonAssets}scene-free.json?v=guided-layout-28`,
   leak: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   load: `${lessonAssets}scene-load.json${liftSceneVersion}`,
   secure: `${lessonAssets}scene-secure.json${liftSceneVersion}`,
@@ -19,7 +19,7 @@ const scenePaths = Object.freeze({
   test: `${lessonAssets}scene-test.json${liftSceneVersion}`,
 });
 const portraitWorkbench = matchMedia("(max-width: 900px) and (orientation: portrait)");
-const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-27`;
+const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-28`;
 // Default mass for one guided scoop of potassium permanganate.
 const oxygenScoopGrams = 15;
 export const flameGap = 140;
@@ -34,6 +34,8 @@ const isOxygen = new URLSearchParams(location.search).get("lesson") === "oxygen"
 let nextLoad = 0;
 let removeLiftControl;
 let stopBenchBounds;
+let constrainDrop;
+const wallContacts = new WeakSet();
 let generatedScene = false;
 let showingPortraitDisplay = false;
 
@@ -42,6 +44,14 @@ export function runtime() {
   const commands = window.NBCommand;
   if (!main?.viewStack || !main.W || !main.H || !commands?.SAVE_DATA || !commands.RESTORE_DATA) return null;
   return { main, commands };
+}
+
+export function constrainGuidedDrop(item) {
+  constrainDrop?.(item, {feedback: true});
+}
+
+export function touchedTabletopEdge(item) {
+  return wallContacts.has(item);
 }
 
 export async function createExperiment({reactants, conditions = []}) {
@@ -141,6 +151,8 @@ export async function loadScene(scene = "prepared", checkpoint, sceneUrl) {
   if (main.versionTxt) main.versionTxt.visible = false;
   const hasReagentBottle = data.children.some(item => item.name === "id_92");
   const hasSpoon = data.children.some(item => item.name === "LabSpoon");
+  const savedHose = !checkpoint && scene === "prepared" && !sceneUrl &&
+    data.children.find(item => item.name === "RubberCatheter");
   await waitFor(() => !main.isRestoring &&
     (!hasReagentBottle || main.medicineManager?.getMedicineData?.("KMnO4")), "NB 器材初始化超时");
 
@@ -155,11 +167,23 @@ export async function loadScene(scene = "prepared", checkpoint, sceneUrl) {
       item.medicineData?.solidAry?.KMnO4?.getMol?.() > 0);
     const spoonLoaded = !hasSpoon || equipment.some(item =>
       item.name === "LabSpoon" && item.setJSONCompleted && item.dragArea?.interactive);
-    return bottleLoaded && spoonLoaded;
+    if (!bottleLoaded || !spoonLoaded) return false;
+    if (savedHose?.leftEquipment && savedHose.rightEquipment) {
+      // NB restores hose ends asynchronously, after the equipment itself can appear.
+      const deadline = performance.now() + 11000;
+      while (load === nextLoad && performance.now() < deadline) {
+        const hose = main.viewStack.eqChildren.find(item => item.name === "RubberCatheter");
+        if (hose?.leftHead?.equipment?.getUUID() === savedHose.leftEquipment &&
+            hose?.rightHead?.equipment?.getUUID() === savedHose.rightEquipment) return true;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      return false;
+    }
+    return true;
   }
 
   // NB can finish its first restore before the reagent bottle is available.
-  if (!(await restore()) && !(await restore())) throw new Error("NB 药品或药匙恢复失败");
+  if (!(await restore()) && !(await restore())) throw new Error("NB 药品或制氧装置恢复失败");
 
   const objects = main.viewStack.eqChildren;
   const stand = objects.find(item => item.name === "IronSupport");
@@ -357,7 +381,12 @@ function enforceBenchBounds(main, constrainAtRest = true) {
     const contact = onTable ? benchContact(item, body) : body;
     const tabletop = onTable ? (tabletopEdge.getBoundingClientRect().top + 3 - canvas.top) * scaleY : surface.top;
     const limits = placementLimits(body, contact, surface, tabletop);
-    if (onTable && feedback && contact.y + contact.height < tabletop - 2 * scaleY) {
+    const beyondTable = onTable && contact.y + contact.height < tabletop - 2 * scaleY;
+    if (item.isDragging && feedback) {
+      if (beyondTable) wallContacts.add(item);
+      else wallContacts.delete(item);
+    }
+    if (beyondTable && feedback) {
       hint("wall", "请把器材底部留在台面上");
     }
     let shift = limitPlacement(limits);
@@ -410,6 +439,7 @@ function enforceBenchBounds(main, constrainAtRest = true) {
         const entry = {home: null, frame: 0};
         entry.begin = () => {
           cancelAnimationFrame(entry.frame);
+          wallContacts.delete(object);
           entry.home = layer.toLocal(object.toGlobal({x: 0, y: 0}));
         };
         entry.move = () => constrain(object, {feedback: usePlacement});
@@ -434,10 +464,12 @@ function enforceBenchBounds(main, constrainAtRest = true) {
     }
     initialized = true;
   }
+  if (usePlacement) constrainDrop = constrain;
   scan();
   const timer = setInterval(scan, 100);
   return () => {
     active = false;
+    if (constrainDrop === constrain) constrainDrop = undefined;
     clearInterval(timer);
     clearTimeout(hintTimer);
     delete benchZone.dataset.placement;

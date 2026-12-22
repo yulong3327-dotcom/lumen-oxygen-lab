@@ -1,5 +1,5 @@
-import {flameBelow, heatingPoints, runtime, liftOf, seatBurnerOnLift} from "./nb.js?v=guided-layout-27";
-import {steps} from "./steps.js?v=guided-layout-27";
+import {flameBelow, heatingPoints, runtime, liftOf, seatBurnerOnLift} from "./nb.js?v=guided-layout-28";
+import {steps} from "./steps.js?v=guided-layout-28";
 
 export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resume} = {}) {
   const oxygenRich = .65;

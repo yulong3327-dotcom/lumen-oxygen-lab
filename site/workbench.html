@@ -81,7 +81,7 @@
       <section id="panel" class="lumen-panel panel" aria-label="课例任务"></section>
       <div id="lumen-equipment-title" class="lumen-equipment-title"><strong>实验器材</strong><button type="button" id="close-equipment" aria-label="折叠器材库">收起</button></div>
       <div id="lumen-canvas-zone" aria-hidden="true">
-        <div class="lumen-tabletop-edge"></div>
+        <div class="lumen-tabletop-edge"><span>悬空区 · 器材底部须留在台面</span></div>
         <div id="lumen-guide-layer" class="lumen-guide-layer" hidden>
           <div class="lumen-guide-arrow"></div>
           <div class="lumen-guide-rail-track" hidden></div>
@@ -94,6 +94,7 @@
         </div>
         <div id="lumen-guide-note" class="lumen-guide-note" hidden><p></p></div>
       </div>
+      <button type="button" id="recover-guided-cue" class="lumen-guide-recover" hidden>找回操作提示</button>
       <p id="lumen-guide-announcement" class="lumen-guide-announcement" role="status" aria-live="polite" aria-atomic="true"></p>
       <div id="lab-cover" class="lumen-lab-cover" hidden>
         <div><strong id="lab-cover-title"></strong><p id="lab-cover-text"></p></div>
@@ -110,7 +111,7 @@
         </form>
       </dialog>
     </template>
-    <script src="libs/chem/lessons/workbench-entry.js?v=amber-light-1"></script>
+    <script src="libs/chem/lessons/workbench-entry.js?v=guided-layout-28"></script>
     <script src="/umi.1eb8ddef.js"></script>
   </body>
 </html>

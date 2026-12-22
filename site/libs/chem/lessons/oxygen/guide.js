@@ -1,12 +1,12 @@
-import {heatingPoints, flameGap, tubeTilt} from "./nb.js?v=guided-layout-27";
-import {render} from "./guide-ui.js?v=guided-layout-27";
+import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge} from "./nb.js?v=guided-layout-28";
+import {render} from "./guide-ui.js?v=guided-layout-28";
 import {allowGuidedContact} from "./bench-placement.js?v=1";
 
 const contactCues = new Set(["wrap-towel", "take-powder", "fill-paper", "add-powder", "insert-paper",
   "add-cotton", "clamp-tube", "cover-bottle", "light-stick", "move-match", "test-oxygen"]);
 
 const zone = document.querySelector("#lumen-canvas-zone");
-const canvas = () => document.querySelector("canvas");
+const canvas = () => window.chemicalMain?.canvas;
 const position = (item, x = 0, y = 0) => item?.toGlobal?.({x, y});
 const center = (item, x = .5, y = .5) => {
   const bounds = item?.getBounds?.();
@@ -27,6 +27,13 @@ function hitPoint(main, item, preferred = center(item)) {
   if (!interaction) return preferred;
   function hits(candidate) {
     if (!candidate) return false;
+    const rect = canvas()?.getBoundingClientRect();
+    const area = zone.getBoundingClientRect();
+    if (!rect?.width || !rect.height) return false;
+    const x = rect.left + candidate.x * rect.width / main.W;
+    const y = rect.top + candidate.y * rect.height / main.H;
+    if (x < area.left || x > area.right || y < area.top || y > area.bottom ||
+        document.elementFromPoint(x, y) !== canvas()) return false;
     let hit = interaction.hitTest(new window.PIXI.Point(candidate.x, candidate.y), main);
     while (hit && hit !== main) {
       if (hit === item) return true;
@@ -441,12 +448,12 @@ function viewportCue(main, cue) {
   if (!visible(from) || document.elementFromPoint(from.x, from.y) !== canvas() ||
       (cue.kind !== "tap" && !to)) {
     if (document.querySelector('#toggle-panel[aria-expanded="true"], #toggle-equipment[aria-expanded="true"]')) {
-      return wait(cue.id, "请先收起课例任务或器材库，再按提示操作");
+      return {...wait(cue.id, "请收起侧栏，或点「找回操作提示」。"), blocked: true};
     }
-    return wait(cue.id, cue.text);
+    return {...wait(cue.id, "暂时够不到提示的器材。可点「找回操作提示」调整台面。"), blocked: true};
   }
   if (destination && (!visible(to) || !visible(destination))) {
-    return wait(cue.id, "操作位置超出台面。请收起侧栏或重置台面后继续");
+    return {...wait(cue.id, "操作位置超出台面。可点「找回操作提示」调整台面。"), blocked: true};
   }
   if (cue.kind === "shake") {
     const room = Math.min(from.x - area.left, area.right - from.x) - 8;
@@ -473,12 +480,17 @@ function viewportCue(main, cue) {
   return {...cue, from, to, focus, mirrored, destination};
 }
 
-export function start({scene, evidence}) {
+export function start({scene, evidence, revealBench}) {
   let sample = {};
   let lastCue;
   let settleUntil = 0;
   const pointers = new Set();
   let guidedDrag = null;
+  let blockedSince;
+  let waitingSince;
+  let waitingKey;
+  let triedFit = false;
+  const recover = document.querySelector("#recover-guided-cue");
   const isEquipmentCard = target => target.closest?.(".ChemistryContainer___3dJ2g [data-testid='item_btn']");
   const block = event => {
     event.preventDefault();
@@ -513,8 +525,9 @@ export function start({scene, evidence}) {
   function snapGuidedDrag(event) {
     const drag = guidedDrag;
     guidedDrag = null;
-    const cue = lastCue;
+    const cue = drag?.cue;
     if (!drag?.item || cue?.kind !== "drag") return;
+    if (Math.hypot(drag.startX - event.clientX, drag.startY - event.clientY) < 3) return;
     if (cue.id === "remove-paper") {
       if (drag.startY - event.clientY >= 3) {
         const paper = drag.item;
@@ -525,6 +538,7 @@ export function start({scene, evidence}) {
     if (!cue.to) return;
     const distance = Math.hypot(event.clientX - cue.to.x, event.clientY - cue.to.y);
     if (distance > 72 || drag.item.destroyed || !drag.item.parent) return;
+    if (touchedTabletopEdge(drag.item) && !contactCues.has(cue.id)) return;
     if (contactCues.has(cue.id)) allowGuidedContact(drag.item);
     const rect = canvas().getBoundingClientRect();
     if (!rect.width || !rect.height) return;
@@ -543,6 +557,7 @@ export function start({scene, evidence}) {
       origin.y + desired.y - released.y,
     ));
     drag.item.position.set(local.x, local.y);
+    if (!contactCues.has(cue.id)) constrainGuidedDrop(drag.item);
   }
   function allowed(x, y) {
     if (!lastCue?.from) return false;
@@ -557,12 +572,14 @@ export function start({scene, evidence}) {
   const down = event => {
     if (isEquipmentCard(event.target)) return block(event);
     if (event.target !== canvas()) return;
-    if (pointers.size || !allowed(event.clientX, event.clientY)) return block(event);
+    if (event.button !== 0 || pointers.size || !allowed(event.clientX, event.clientY)) return block(event);
     pointers.add(event.pointerId);
     const main = window.chemicalMain;
     guidedDrag = lastCue?.kind === "drag" ? {
       item: draggableEquipmentAt(main, event.clientX, event.clientY),
+      startX: event.clientX,
       startY: event.clientY,
+      cue: lastCue,
     } : null;
     if (lastCue?.id === "insert-paper" && guidedDrag?.item?.name === "PaperChannel") {
       const paper = guidedDrag.item;
@@ -594,12 +611,36 @@ export function start({scene, evidence}) {
     guidedDrag = null;
     settleUntil = 0;
   };
+  const onVisibility = () => { if (document.hidden) clear(); };
+  const recoverCue = () => {
+    clear();
+    revealBench?.();
+    requestAnimationFrame(fit);
+    triedFit = true;
+    blockedSince = performance.now();
+  };
   const update = () => {
     const main = window.chemicalMain;
     const paused = pointers.size || performance.now() < settleUntil || document.querySelector("#lab-dialog")?.open;
     const ready = main?.viewStack && !main.isRestoring && !paused;
     if (ready) {
       lastCue = viewportCue(main, activeCue(main, scene, sample, evidence));
+      const now = performance.now();
+      if (lastCue?.id === "collecting" || lastCue?.kind !== "wait" || waitingKey !== lastCue.id) {
+        waitingKey = lastCue?.id;
+        waitingSince = now;
+      }
+      if (lastCue?.blocked) {
+        blockedSince ??= now;
+        if (!triedFit && now - blockedSince > 1200) {
+          triedFit = true;
+          fit();
+        }
+      } else {
+        blockedSince = undefined;
+        triedFit = false;
+      }
+      if (recover) recover.hidden = !lastCue?.blocked && now - waitingSince < 15000;
       render(lastCue);
     } else if (!paused) {
       render(null);
@@ -612,6 +653,8 @@ export function start({scene, evidence}) {
   window.addEventListener("pointerup", up, true);
   window.addEventListener("pointercancel", cancel, true);
   window.addEventListener("blur", clear);
+  document.addEventListener("visibilitychange", onVisibility);
+  recover?.addEventListener("click", recoverCue);
   const timer = setInterval(update, 100);
   return {
     observe(value) { sample = value; },
@@ -624,6 +667,9 @@ export function start({scene, evidence}) {
       window.removeEventListener("pointerup", up, true);
       window.removeEventListener("pointercancel", cancel, true);
       window.removeEventListener("blur", clear);
+      document.removeEventListener("visibilitychange", onVisibility);
+      recover?.removeEventListener("click", recoverCue);
+      if (recover) recover.hidden = true;
       render(null);
     },
   };

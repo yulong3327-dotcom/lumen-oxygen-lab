@@ -1,5 +1,5 @@
-import * as bench from "./oxygen/nb.js?v=guided-layout-27";
-import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-27";
+import * as bench from "./oxygen/nb.js?v=guided-layout-28";
+import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-28";
 import {setupEquipmentTouch} from "./oxygen/equipment-touch.js";
 
 const options = new URLSearchParams(location.search);
@@ -195,6 +195,7 @@ function renderReport() {
 }
 
 function stopObservingScene() {
+  delete document.body.dataset.oxygenGuidance;
   unsubscribeFromScene?.();
   unsubscribeFromScene = undefined;
   guide?.stop();
@@ -204,9 +205,14 @@ function stopObservingScene() {
 function startObservingScene() {
   const retry = phase === "retry";
   if (mode === "guided" || retry) {
+    if (isOxygen) document.body.dataset.oxygenGuidance = "";
     guide = lesson.startGuide({
       scene: activeScene,
       evidence: id => (retry ? correctionEvidence : firstAttemptEvidence).get(id),
+      revealBench() {
+        setDrawerOpen("task", false);
+        setDrawerOpen("equipment", false);
+      },
     });
   }
   const resume = lastActionCheckpoint?.resume;
