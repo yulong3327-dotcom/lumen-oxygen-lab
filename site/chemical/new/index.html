@@ -31,9 +31,12 @@
     }
 
     const target = new URL('chemical/new', base);
-    const requestedLesson = new URLSearchParams(location.search).get('lesson') || '';
+    const requested = new URLSearchParams(location.search);
+    const requestedLesson = requested.get('lesson') || '';
     const lesson = /^(?:practice|experiment)-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(requestedLesson) ? requestedLesson : 'oxygen';
     target.search = new URLSearchParams({moduleId: '9', lesson});
+    const revision = requested.get('revision');
+    if (revision && /^\d+$/.test(revision)) target.searchParams.set('revision', revision);
     location.replace(target);
   }
   loadWorkbench().catch(error => {

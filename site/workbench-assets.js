@@ -12,7 +12,9 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (request.mode === 'navigate') {
     if (url.origin === editor.origin && url.pathname === editor.pathname) {
-      event.respondWith(fetch(new URL('workbench.html', base)));
+      const page = new URL('workbench.html', base);
+      page.search = url.search;
+      event.respondWith(fetch(page, {cache: 'no-store'}));
     }
     return;
   }
