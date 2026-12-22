@@ -1,6 +1,6 @@
-import {bottleOnTabletop, consumeMatch, heatingPoints, runtime} from "./nb.js?v=guided-layout-52";
-import {flameBelow} from "./heating-geometry.js?v=guided-layout-52";
-import {collectionReminder, steps} from "./steps.js?v=guided-layout-52";
+import {bottleOnTabletop, consumeMatch, heatingPoints, runtime} from "./nb.js?v=guided-layout-53";
+import {flameBelow} from "./heating-geometry.js?v=guided-layout-53";
+import {collectionReminder, steps} from "./steps.js?v=guided-layout-53";
 
 export function observeRun(onEvidence, onSample, {
   mode: initialMode = "guided", currentMode, stepId, resume,
@@ -27,6 +27,7 @@ export function observeRun(onEvidence, onSample, {
   let withdrawnWhileBurning = false;
   let priorTemperature = null;
   let checkedForLeaks = null;
+  let loadedWithPaper = resume?.operations?.includes("load-insert-paper") ?? false;
   let bubbleUntil = 0;
   let previousClamp = null;
   let previousVessel = null;
@@ -411,7 +412,67 @@ export function observeRun(onEvidence, onSample, {
       100 * (collecting.waterAtEntry - waterRemaining) /
         Math.max(.01, collecting.waterAtEntry - waterAtBottleMouth),
     ))) : null;
+    // Give the checklist physical evidence from settled operations. The workbench
+    // keeps completed actions across later moves and restores them on undo.
+    const operations = [];
+    if (released) {
+      const done = (id, confirmed) => { if (confirmed) operations.push(id); };
+      const leakTested = Boolean(outlet && checkedForLeaks === outlet);
+      const towelAttached = tube && objects.some(item => item.name === "HotTowel" && item.currentContainer === tube);
+      if (!completed.has("heat")) {
+        done("check-immerse", (flumeOutlet && placement.sealed) || leakTested);
+        done("check-bubbles", leakTested);
+        done("check-remove-towel", leakTested && !towelAttached);
+        done("check-remove-outlet", leakTested && !towelAttached && isDry(outlet));
+      }
+      if (completed.has("leak") && !completed.has("secure")) {
+        const spoon = objects.find(item => item.name === "LabSpoon");
+        const paper = objects.find(item => item.name === "PaperChannel");
+        const jar = objects.find(item => item.medConfData?.chemical === "KMnO4");
+        const paperInTube = paper?.ifPlugIn && paper.hitTube === tube;
+        done("load-unplug", tube?.isOpen === true);
+        done("load-horizontal", tube?.isOpen && Math.abs(tube.rotation - Math.PI / 2) <= .05);
+        done("load-open-reagent", jar?.isOpen);
+        done("load-scoop", spoon?.medicineAmount > 0);
+        done("load-fill-paper", paper?.medicineAmount > 0);
+        if (charged && paperInTube && !paper.lumenLoading && Math.cos(tube.rotation) >= .998) {
+          loadedWithPaper = true;
+          done("load-insert-paper", true);
+        }
+        done("load-remove-paper", charged && loadedWithPaper && paper && !paperInTube && !paper.lumenLoading);
+        done("load-cotton", charged && placement.cotton);
+      }
+      if (charged && placement.cotton) {
+        done("setup-plug", placement.sealed);
+        done("setup-clamp", placement.sealed && placement.clamped);
+        done("setup-tilt", secured);
+      }
+      if (secured) {
+        const aligned = burners.find(heatsReagent);
+        done("heat-align", aligned);
+        done("heat-uncap", aligned && !aligned.isCovered?.());
+        done("heat-match", objects.some(item => item.name === "MatchStick" && item.checkIsFire?.()));
+        done("heat-ignite", heating);
+        done("heat-preheat", preheated);
+      }
+      if (preheated || collectedBottle) {
+        const sealed = collectedBottle && bottleSealed(collectedBottle);
+        const lifted = sealed && !bottleInFlume(collectedBottle);
+        done("collect-immerse", flumeOutlet);
+        done("collect-purge", outlet && purgedOutlet === outlet);
+        done("collect-enter", collecting?.purged || collectedOutlet);
+        done("collect-full", collectedOutlet);
+        done("collect-clear-mouth", collectedOutlet && flumeOutlet);
+        done("collect-seal", sealed);
+        done("collect-lift", lifted);
+        done("collect-upright", bottlePlaced);
+      }
+      const withdrawnSafely = withdrawnWhileBurning && isDry(withdrawnOutlet);
+      done("withdraw-outlet", withdrawnSafely);
+      done("stop-flame", withdrawnSafely && burners.some(burner => !burner.isBurning && burner.isCovered?.()));
+    }
     onSample?.({
+      operations,
       leakObserved: checkedForLeaks === outlet && Boolean(outlet) && now >= bubbleUntil,
       leakBubbles: Boolean(showingBubbles),
       preheated,

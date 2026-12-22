@@ -1,5 +1,5 @@
-import * as bench from "./oxygen/nb.js?v=guided-layout-52";
-import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-52";
+import * as bench from "./oxygen/nb.js?v=guided-layout-53";
+import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-53";
 import {setupEquipmentTouch} from "./oxygen/equipment-touch.js";
 
 const options = new URLSearchParams(location.search);
@@ -56,6 +56,7 @@ let questionResponses = [];
 let unsubscribeFromScene;
 let guide;
 let latestSample = {};
+let completedOperations = new Set();
 let lastActionCheckpoint = null;
 let operationWarning = null;
 
@@ -124,12 +125,24 @@ function setChoice(option) {
   panel.querySelector("#submit-lesson-choice").disabled = loadingScene || sceneError;
 }
 
-function stepRows() {
+function stepRows(previous) {
   const current = lesson.steps.find(step => !firstAttemptEvidence.has(step.id));
   return lesson.steps.map(step => {
     const passed = firstAttemptEvidence.has(step.id);
-    return `<li${step === current ? ' class="current" aria-current="step"' : passed ? ' class="done"' : ""}>
-      <div><b>${escapeText(step.short)}</b><strong>${escapeText(step.title)}${step.note ? `<br><small>${escapeText(step.note)}</small>` : ""}</strong></div><span>${passed ? "已完成" : step === current ? "进行中" : "待操作"}</span></li>`;
+    const active = step === current;
+    const status = passed ? "已完成" : active ? "进行中" : "待操作";
+    const title = `<b>${escapeText(step.short)}</b><strong>${escapeText(step.title)}${step.note ? `<br><small>${escapeText(step.note)}</small>` : ""}</strong><span class="lumen-step-status">${status}</span>`;
+    const manual = previous.get(step.id)?.dataset.userOpen;
+    const open = manual === undefined ? active : manual === "true";
+    const row = step.actions?.length ? `<details class="lumen-step-details" data-step="${step.id}"${manual === undefined ? "" : ` data-user-open="${manual}"`}${open ? " open" : ""}>
+      <summary class="lumen-step-heading">${title}</summary>
+      <ol class="lumen-step-actions">${step.actions.map(([id, instruction]) => {
+        const done = completedOperations.has(id);
+        return `<li data-operation="${id}"${done ? " data-complete" : ""}>
+          <span class="lumen-operation-mark" aria-hidden="true"></span><span class="lumen-operation-status">${done ? "已完成，" : "待操作，"}</span>
+          <span>${escapeText(instruction)}</span></li>`;
+      }).join("")}</ol></details>` : `<div class="lumen-step-heading">${title}</div>`;
+    return `<li${active ? ' class="current" aria-current="step"' : passed ? ' class="done"' : ""}>${row}</li>`;
   }).join("");
 }
 
@@ -152,27 +165,26 @@ function guidedNotes() {
   return sections.length ? `<div class="cluster">${sections.join("")}</div>` : "";
 }
 
-function operationDetails(open) {
-  if (!lesson.steps.some(step => step.actions?.length)) return "";
-  return `<details id="operation-details" class="lumen-operation-details"${open ? " open" : ""}>
-    <summary>操作小步骤</summary>
-    <div class="lumen-operation-groups">${lesson.steps.filter(step => step.actions?.length).map(step => `
-      <section><h3>${escapeText(step.short)} · ${escapeText(step.title)}</h3>
-        <ol>${step.actions.map(action => `<li>${escapeText(action)}</li>`).join("")}</ol></section>`).join("")}
-    </div></details>`;
+function updateCompletedOperations(ids) {
+  for (const id of ids) {
+    if (completedOperations.has(id)) continue;
+    completedOperations.add(id);
+    const item = panel.querySelector(`[data-operation="${id}"]`);
+    item?.setAttribute("data-complete", "");
+    if (item) item.querySelector(".lumen-operation-status").textContent = "已完成，";
+  }
 }
 
 function renderWork() {
-  const previous = panel.querySelector("#operation-details");
-  const restoreFocus = document.activeElement === previous?.firstElementChild;
+  const previous = new Map([...panel.querySelectorAll(".lumen-step-details")].map(details => [details.dataset.step, details]));
+  const focused = document.activeElement?.closest(".lumen-step-heading")?.parentElement.dataset.step;
   const scrollTop = panel.scrollTop;
   panel.innerHTML = `<h2>${escapeText(lesson.workTitle)}</h2>
     <p class="lede">${escapeText(mode === "guided" ? lesson.guidedText : lesson.independentText)}</p>
-    ${lesson.steps.length ? `<ol class="experiment-steps" aria-label="实验操作步骤">${stepRows()}</ol>` : ""}
-    ${operationDetails(previous?.open)}
+    ${lesson.steps.length ? `<ol class="experiment-steps" aria-label="实验操作步骤">${stepRows(previous)}</ol>` : ""}
     ${mode === "guided" ? guidedNotes() : ""}`;
-  if (previous?.open) panel.scrollTop = scrollTop;
-  if (restoreFocus) panel.querySelector("#operation-details summary")?.focus({preventScroll: true});
+  panel.scrollTop = scrollTop;
+  if (focused) panel.querySelector(`[data-step="${focused}"] summary`)?.focus({preventScroll: true});
 }
 
 function errorText(error) {
@@ -255,6 +267,12 @@ function startObservingScene(undo) {
   unsubscribeFromScene = lesson.observeRun(recordEvidence, sample => {
     latestSample = sample;
     guide?.observe(sample);
+    if (sample.operations?.length) queueMicrotask(() => {
+      // Evidence callbacks for this sample can reject the operation first.
+      if (phase === "work" && latestSample === sample && !operationWarning) {
+        updateCompletedOperations(sample.operations);
+      }
+    });
   }, {
     mode: !retry && mode === "free" ? "free" : "guided",
     currentMode: isOxygen && !retry ? () => mode : undefined,
@@ -281,6 +299,8 @@ async function loadScene(nextScene = activeScene, undo) {
   // Ignore evidence while NB replaces the apparatus or restores a checkpoint.
   stopObservingScene();
   lastActionCheckpoint = undo ?? null;
+  completedOperations = new Set(undo?.resume.operations);
+  if (!undo) panel.querySelectorAll(".lumen-step-details[data-user-open]").forEach(item => delete item.dataset.userOpen);
   latestSample = {};
   operationWarning = null;
   if (guidedWarning.open) guidedWarning.close();
@@ -373,7 +393,9 @@ function recordEvidence(evidence) {
     }
     if (evidence.result !== "pass") return;
     firstAttemptEvidence.set(evidence.id, evidence);
-    if (mode === "guided" && firstAttemptEvidence.size === lesson.steps.length) finishRun();
+    if (mode === "guided" && firstAttemptEvidence.size === lesson.steps.length) {
+      queueMicrotask(() => { if (!operationWarning) finishRun(); });
+    }
     else render();
     return;
   }
@@ -442,6 +464,8 @@ function downloadReport() {
 }
 
 panel.addEventListener("click", event => {
+  const summary = event.target.closest(".lumen-step-details > summary");
+  if (summary) summary.parentElement.dataset.userOpen = String(!summary.parentElement.open);
   const option = event.target.closest("[data-choice]");
   if (option && phase === "transfer") setChoice(option);
 
@@ -534,7 +558,10 @@ document.addEventListener("pointerdown", event => {
       lastActionCheckpoint = {
         checkpoint,
         evidence: [...firstAttemptEvidence],
-        resume: {completed: [...firstAttemptEvidence.keys()], sample: latestSample},
+        resume: {
+          completed: [...firstAttemptEvidence.keys()], sample: latestSample,
+          operations: [...completedOperations],
+        },
       };
     }
   }
