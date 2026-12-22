@@ -37,6 +37,7 @@
     [/\/libs\/chem\/assets\/container\/(?:GasBottle|(?:Wide|Wild|Narrow)MouthedBottle|DryingBottle|DirtCup|PlasticWashBottle|Beaker|SmallBeaker|BigBeaker|HugeBeaker|PlasticHugeBeaker|ConicalFlask(?:100ml|250ml(?:WithSideNeck)?)|Acid(?:Brown|Glass)DroppingBottle|BasicDroppingBottle|NaClOBottle|ToiletCleaner)(?:_conf)?\.(?:json|png)$/i, "oval-bases-4"],
     [/\/libs\/chem\/assets\/liquidMedicine\/(?:brown|white)(?:_conf)?\.(?:json|png)$/i, "oval-bases-4"],
     [/\/libs\/chem\/assets\/assist\/(?:ADropper|AlcoholBurner|Cotton|ElevatorPlatform|Flume|GlassSheet|HotTowel|IronClamp|IronSupport|LabSpoon|Match|PaperChannel|RubberCatheter|WoodenStick)(?:_conf)?\.(?:json|png)$/i, "bench-equipment-6"],
+    [/\/libs\/chem\/assets\/solidMedicine\/brown\.json$/i, "amber-light-1"],
     [/\/libs\/chem\/assets\/solidMedicine\/(?:brown|white|blockWhite)(?:_conf)?\.(?:json|png)$/i, "reagent-reference-3"],
     [/\/libs\/chem\/assets\/gasMedicine\/(?:gasBag|gasWhite)(?:_conf)?\.(?:json|png)$/i, "oval-bases-4"],
     [/\/libs\/chem\/allEquipmentMessage\.json$/i, "reagent-perspective-2"],
@@ -51,7 +52,8 @@
     [/\/assets\/chemIcons\/(?:aid\/f7651dd6|reactor\/(?:c4db6b11|b3fd337a))\.png$/i, "clear-glass-ref-2"],
     [/\/assets\/chemIcons\/aid\/(?:36d3de17|383965a0|3e4034b6|5e8be307|671a8da4)\.png$/i, "bench-front-reference-2"],
     [/\/assets\/chemIcons\/aid\/(?:403ee81b|b7671e43|e0888ae7)\.png$/i, "bench-equipment-6"],
-    [/\/assets\/chemIcons\/solid\/(?:2a883a0c|2e18462c|423f99d2|70c9920b|7716da2c|d6503a8b|f57c499f)\.png$/i, "amber-photo-3"],
+    [/\/assets\/chemIcons\/solid\/70c9920b\.png$/i, "amber-light-1"],
+    [/\/assets\/chemIcons\/solid\/(?:2a883a0c|2e18462c|423f99d2|7716da2c|d6503a8b|f57c499f)\.png$/i, "amber-photo-3"],
   ];
   const openRequest = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (method, url, ...parameters) {
