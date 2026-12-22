@@ -1,14 +1,15 @@
-import {benchContact, findRestingPlacement, limitPlacement, placementLimits,
-  placementBodies, placementOwner, usesTabletop} from "./bench-placement.js?v=4";
+import {benchContact, findRestingPlacement, limitPlacement, needsTabletopSupport, placementLimits,
+  placementBodies, placementOwner, tabletopSupportY, usesTabletop} from "./bench-placement.js?v=5";
 import {lockGlassShape} from "./rigid-glass.js?v=1";
+import {liftSnapOffset} from "./heating-geometry.js?v=guided-layout-50";
 
 const lessonAssets = "/libs/chem/lessons/oxygen/";
 const workbenchColor = 0xcbdcf0;
-const liftSceneVersion = "?v=guided-layout-48";
+const liftSceneVersion = "?v=guided-layout-50";
 const scenePaths = Object.freeze({
   prepared: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   equipment: `${lessonAssets}scene-equipment.json${liftSceneVersion}`,
-  display: `${lessonAssets}scene-free.json?v=guided-layout-48`,
+  display: `${lessonAssets}scene-free.json?v=guided-layout-50`,
   leak: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   load: `${lessonAssets}scene-load.json${liftSceneVersion}`,
   secure: `${lessonAssets}scene-secure.json${liftSceneVersion}`,
@@ -18,7 +19,7 @@ const scenePaths = Object.freeze({
   stop: `${lessonAssets}scene-extinguish.json${liftSceneVersion}`,
 });
 const portraitWorkbench = matchMedia("(max-width: 900px) and (orientation: portrait)");
-const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-48`;
+const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-50`;
 // Default mass for one guided scoop of potassium permanganate.
 const oxygenScoopGrams = 15;
 const liftRange = {min: .05, max: 1.05};
@@ -341,6 +342,7 @@ function setupPaperSnap(main) {
 
 function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false) {
   const tracked = new Map();
+  const trackedHoses = new Map();
   const layer = main.viewStack.eqLayer;
   const events = window.NBDrag?.event;
   const start = events?.START_DRAG ?? "startDrag";
@@ -366,12 +368,12 @@ function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false
       !window.TweenMax?.isTweening(item);
   }
 
-  function constrain(item, {separate = false, feedback = false, home} = {}) {
-    if (!item.parent || (item.getEqLayer && item.parent !== item.getEqLayer()) || item.name === "RubberCatheter") return;
+  function constrain(item, {separate = false, feedback = false, moving = false, hoseEnd = false, home} = {}) {
+    if (!item.parent || /^RubberCatheter/.test(item.name)) return;
+    if (usePlacement ? !hoseEnd && item.parent !== layer : item.getEqLayer && item.parent !== item.getEqLayer()) return;
     const area = benchZone.getBoundingClientRect();
     const canvas = main.canvas.getBoundingClientRect();
     if (!area.width || !area.height || !canvas.width || !canvas.height) return;
-    if (item.parent !== layer && usePlacement) return;
     const scaleX = main.W / canvas.width;
     const scaleY = main.H / canvas.height;
     const surface = {
@@ -383,17 +385,15 @@ function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false
     const body = item.getBounds();
     const onTable = usePlacement && usesTabletop(item, layer);
     const contact = onTable ? benchContact(item, body) : body;
-    const tabletop = onTable ? (tabletopEdge.getBoundingClientRect().top + 3 - canvas.top) * scaleY : surface.top;
-    const limits = placementLimits(body, contact, surface, tabletop);
-    const beyondTable = onTable && contact.y + contact.height < tabletop - 2 * scaleY;
-    if (item.isDragging && feedback) {
-      if (beyondTable) wallContacts.add(item);
+    const needsSupport = usePlacement && (hoseEnd || needsTabletopSupport(item, layer));
+    const tabletop = needsSupport ? (tabletopEdge.getBoundingClientRect().top + 3 - canvas.top) * scaleY : surface.top;
+    const supportY = needsSupport ? tabletopSupportY(item, body) : undefined;
+    const limits = placementLimits(body, contact, surface, tabletop, supportY);
+    let shift = limitPlacement(limits);
+    if (moving && usePlacement) {
+      if (Math.abs(shift.x) > .1 || Math.abs(shift.y) > .1) wallContacts.add(item);
       else wallContacts.delete(item);
     }
-    if (beyondTable && feedback) {
-      hint("wall", "请把器材底部留在台面上");
-    }
-    let shift = limitPlacement(limits);
     const origin = item.toGlobal({x: 0, y: 0});
     if (separate && onTable && body.width && body.height) {
       const group = [];
@@ -430,15 +430,39 @@ function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false
         if (performance.now() < deadline) entry.frame = requestAnimationFrame(check);
         return;
       }
+      if (isOxygen && home && item.name === "ElevatorPlatform") {
+        const shift = snapLiftOffset(main, item);
+        if (shift?.x) {
+          const origin = item.toGlobal({x: 0, y: 0});
+          item.position.copy(item.parent.toLocal({x: origin.x + shift.x, y: origin.y}));
+        }
+      }
       constrain(item, {separate, home, feedback});
     }
     entry.frame = requestAnimationFrame(check);
+  }
+
+  function trackHose(item) {
+    const ends = [item.leftHead, item.rightHead];
+    const rope = item.ropeRubber;
+    if (!rope || ends.some(end => !end) || trackedHoses.has(item)) return;
+    const listeners = [];
+    const listen = (part, event, run) => {
+      part.on(event, run);
+      listeners.push(() => part.off(event, run));
+    };
+    const keepInside = end => end.equipment ? constrain(end.equipment, {moving: true}) :
+      constrain(end, {moving: true, hoseEnd: true});
+    for (const end of ends) listen(end, move, () => keepInside(end));
+    listen(rope, move, () => ends.forEach(keepInside));
+    trackedHoses.set(item, () => listeners.forEach(dispose => dispose()));
   }
 
   function scan() {
     if (main.isRestoring) return;
     for (const item of main.viewStack.eqChildren) {
       if (isOxygen) lockGlassShape(item);
+      if (usePlacement && /^RubberCatheter/.test(item.name)) trackHose(item);
       if (isOxygen && pendingReagentCaps.has(item)) closeReagentAfterScoop(item);
       installBurnerLiftSeat(item);
       if (isOxygen && item.name === "Match") installMatchbox(item);
@@ -459,7 +483,7 @@ function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false
           wallContacts.delete(object);
           entry.home = layer.toLocal(object.toGlobal({x: 0, y: 0}));
         };
-        entry.move = () => constrain(object, {feedback: usePlacement});
+        entry.move = () => constrain(object, {moving: true});
         entry.stop = () => {
           // Wait for NB to finish attaching or transferring. Loose equipment then
           // follows the same placement rules in guided and free operation.
@@ -470,6 +494,12 @@ function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false
         object.on(start, entry.begin).on(move, entry.move).on(stop, entry.stop);
         tracked.set(object, entry);
         if (usePlacement && initialized && object === item && idle(object)) settle(object, entry, true);
+      }
+    }
+    for (const [hose, dispose] of trackedHoses) {
+      if (!hose.parent || hose.destroyed) {
+        dispose();
+        trackedHoses.delete(hose);
       }
     }
     for (const [object, entry] of tracked) {
@@ -500,6 +530,7 @@ function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false
     clearTimeout(hintTimer);
     delete benchZone.dataset.placement;
     delete benchZone.dataset.placementNote;
+    for (const dispose of trackedHoses.values()) dispose();
     for (const [item, entry] of tracked) {
       cancelAnimationFrame(entry.frame);
       item.off(start, entry.begin).off(move, entry.move).off(stop, entry.stop);
@@ -746,6 +777,16 @@ export function bottleOnTabletop(main, bottle) {
   return foot.y + foot.height >= edge;
 }
 
+function snapLiftOffset(main, platform) {
+  const items = main.viewStack.eqChildren;
+  const burner = items.find(item => item.name === "AlcoholBurner" && item.parent === platform.topUp);
+  const tube = items.find(item => ["BigTestTube", "SmallTestTube"].includes(item.name) &&
+    (item.parent?.parent?.name === "IronClamp" || item.currentHitObj?.name === "IronClamp"));
+  if (!burner || !tube || main.isRestoring) return null;
+  const {scale} = main.viewStack;
+  return liftSnapOffset(burner.getLightOnPoint(), heatingPoints(tube), scale.x);
+}
+
 function setupLiftControl(main, platform) {
   const canvas = main.canvas;
   const knob = platform.rotateAxleControl;
@@ -798,18 +839,27 @@ function setupLiftControl(main, platform) {
     drag = {id: event.pointerId, y: event.clientY, units, sine: Math.sin(platform.axle3.rotation)};
   }, options);
 
-  window.addEventListener("pointermove", event => {
-    if (event.pointerId !== drag?.id) return;
-    const rise = (drag.y - event.clientY) / drag.units;
-    const sine = Math.min(Math.sin(liftRange.max), Math.max(Math.sin(liftRange.min), drag.sine + rise / (2 * platform.l)));
+  function setSine(value) {
+    const sine = Math.min(Math.sin(liftRange.max), Math.max(Math.sin(liftRange.min), value));
     const percent = liftRange.max - Math.asin(sine);
     platform.setPercent(percent);
     platform.movePointingButton.setPercent(percent);
     platform.movePointingButton.setBtnPosition();
+  }
+  window.addEventListener("pointermove", event => {
+    if (event.pointerId !== drag?.id) return;
+    const rise = (drag.y - event.clientY) / drag.units;
+    setSine(drag.sine + rise / (2 * platform.l));
   }, options);
 
   function stop(event) {
-    if (event.pointerId === drag?.id) drag = undefined;
+    if (event.pointerId !== drag?.id) return;
+    if (isOxygen && event.type === "pointerup" && Math.abs(event.clientY - drag.y) >= 3) {
+      const shift = snapLiftOffset(main, platform);
+      const scaleY = platform.worldTransform.d;
+      if (shift?.y && scaleY > 0) setSine(Math.sin(platform.axle3.rotation) - shift.y / (2 * platform.l * scaleY));
+    }
+    drag = undefined;
   }
   window.addEventListener("pointerup", stop, options);
   window.addEventListener("pointercancel", stop, options);

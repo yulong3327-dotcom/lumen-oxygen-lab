@@ -1,11 +1,13 @@
 export const flameCoreRise = 96;
 
-// The lesson checks the projected height of the flame core. The physical
-// heating check additionally needs the flame to reach the reagent.
-export function flameAtTubeHeight(wick, bottom, scale) {
-  return Math.abs(wick.y - bottom.y - flameCoreRise * scale) <= 35 * scale;
+export function liftSnapOffset(wick, {bottom, reagent}, scale) {
+  const x = reagent.x - wick.x;
+  const y = bottom.y + flameCoreRise * scale - wick.y;
+  return {x: Math.abs(x) <= 124 * scale ? x : 0,
+    y: Math.abs(y) <= 64 * scale ? y : 0};
 }
 
+// Use the same flame position for guidance, preheating and gas collection.
 export function flameBelow(wick, target, scale) {
   const height = (wick.y - target.y) / scale;
   return Math.abs(wick.x - target.x) <= 78 * scale && height >= 48 && height <= 172;

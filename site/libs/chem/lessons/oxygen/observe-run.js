@@ -1,6 +1,6 @@
-import {bottleOnTabletop, consumeMatch, heatingPoints, runtime} from "./nb.js?v=guided-layout-48";
-import {flameAtTubeHeight, flameBelow} from "./heating-geometry.js?v=guided-layout-48";
-import {collectionReminder, steps} from "./steps.js?v=guided-layout-48";
+import {bottleOnTabletop, consumeMatch, heatingPoints, runtime} from "./nb.js?v=guided-layout-50";
+import {flameBelow} from "./heating-geometry.js?v=guided-layout-50";
+import {collectionReminder, steps} from "./steps.js?v=guided-layout-50";
 
 export function observeRun(onEvidence, onSample, {
   mode: initialMode = "guided", currentMode, stepId, resume,
@@ -169,7 +169,6 @@ export function observeRun(onEvidence, onSample, {
     const scale = main.viewStack.scale.x;
     const targets = tube && heatingPoints(tube);
     const heatsReagent = burner => targets && flameBelow(burner.getLightOnPoint(), targets.reagent, scale);
-    const alignedHeight = burner => targets && flameAtTubeHeight(burner.getLightOnPoint(), targets.bottom, scale);
     const heating = warm.some(heatsReagent);
     const temperature = tube?.medicineData?.temp ?? null;
     const placement = readyToHeat(tube, outlet);
@@ -386,8 +385,8 @@ export function observeRun(onEvidence, onSample, {
       if (previous && !previous.burning && burner.isBurning) {
         if (!secured) {
           error("secure", "heat-before-setup", "点灯前，请先装好药品和棉花，塞紧胶塞，并固定好试管。");
-        } else if (!alignedHeight(burner)) {
-          error("heat", "ignited-before-adjusting-lift", "点燃前可以调整升降台的高度或位置，让酒精灯的焰芯与试管底部大致同高。");
+        } else if (!underTube) {
+          error("heat", "ignited-before-adjusting-lift", "点灯前请调整升降台或酒精灯，让火焰对准试管底部。");
         }
       } else if (previous?.burning && burner.isBurning && underTube && !previous.underTube && !secured) {
         error("secure", "heat-before-setup", "开始加热前，请检查药品、棉花、试管朝向和气路。");
@@ -446,10 +445,10 @@ export function observeRun(onEvidence, onSample, {
       (item.name === "GasTailGlassCatheter" || item.name === "GasTailGlassCatheter120") && pipeConnects(tube, item));
     const setup = readyToHeat(tube, outlet);
     const charged = (tube?.medicineData?.solidAry?.KMnO4?.getMol?.() ?? 0) > 1e-8;
-    const bottom = tube && heatingPoints(tube).bottom;
+    const target = tube && heatingPoints(tube).reagent;
     if (!charged || !setup.clamped || !setup.downward || !setup.cotton || !setup.sealed ||
-        !bottom || !flameAtTubeHeight(burner.getLightOnPoint(), bottom, main.viewStack.scale.x)) return;
-    // Leave the burner attached to the lift so the general equipment drag cannot move it too.
+        !target || !flameBelow(burner.getLightOnPoint(), target, main.viewStack.scale.x)) return;
+    // Keep the burner in its current mount during the short preheating motion.
     swing = {burner, moved: false, main, canvas: main.canvas, pointerId: event.pointerId,
       x: burner.x, y: burner.y, startX: event.clientX, startY: event.clientY};
     preheatActivity?.(true, event.pointerId);

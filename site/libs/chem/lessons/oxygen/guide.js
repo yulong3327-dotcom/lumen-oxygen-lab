@@ -1,9 +1,9 @@
-import {heatingPoints, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge, bottleOnTabletop, reagentCapPending} from "./nb.js?v=guided-layout-48";
-import {flameCoreRise, flameAtTubeHeight} from "./heating-geometry.js?v=guided-layout-48";
-import {render} from "./guide-ui.js?v=guided-layout-48";
+import {heatingPoints, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge, bottleOnTabletop, reagentCapPending} from "./nb.js?v=guided-layout-50";
+import {flameCoreRise, flameBelow} from "./heating-geometry.js?v=guided-layout-50";
+import {render} from "./guide-ui.js?v=guided-layout-50";
 import {createHintCycle} from "./hint-cycle.js?v=2";
-import {collectionReminder} from "./steps.js?v=guided-layout-48";
-import {interactionChanged, interactionState} from "./guided-interaction.js?v=guided-layout-48";
+import {collectionReminder, steps} from "./steps.js?v=guided-layout-50";
+import {interactionChanged, interactionState, lockedEquipment} from "./guided-interaction.js?v=guided-layout-50";
 
 const contactCues = new Set(["wrap-towel", "take-powder", "fill-paper", "add-powder", "insert-paper",
   "add-cotton", "clamp-tube", "cover-bottle", "light-burner-with-match"]);
@@ -275,23 +275,28 @@ function liftCue(main, platform, id, label, dx, dy) {
   const control = id === "adjust-lift-height" ? platform.rotateAxleControl : platform.lumenBaseGrip ?? platform.bottomDown;
   const from = hitPoint(main, control, center(control));
   return {...drag(id, label, from, offset(from, dx, dy), control.getBounds(), undefined, control),
-    alternative: platform.rotateAxleControl, adjustable: true};
+    alternatives: [platform, platform.rotateAxleControl], adjustable: true};
+}
+
+function heatAlignmentCue(main, burner, platform, {bottom, reagent}, scale) {
+  const wick = burner.getLightOnPoint();
+  const label = "调整升降台的高度或位置，也可以移动酒精灯，让火焰对准试管底部";
+  const x = reagent.x - wick.x;
+  const y = bottom.y + flameCoreRise * scale - wick.y;
+  if (platform && burner.parent === platform.topUp) {
+    return Math.abs(y) > 46 * scale
+      ? liftCue(main, platform, "adjust-lift-height", `${label}。接近时松手可自动对准`, 0, y)
+      : liftCue(main, platform, "align-lift", `${label}。接近时松手可自动对准`, x, 0);
+  }
+  return {...drag("align-burner", label,
+    ...place(main, burner, wick, point(wick.x + x, wick.y + y), center(burner, .5, .82))), adjustable: true};
 }
 
 function heatCue(main, {burner, platform, tube, match, matchStick}, sample, scale) {
-  if (!platform) return wait("find-lift", "请准备升降台");
   const points = heatingPoints(tube);
   if (sample.preheated) return null;
   if (burner.lumenPreheatReturning) return wait("return-burner", "酒精灯正在回到升降台");
-  const wick = burner.getLightOnPoint();
-  if (burner.parent !== platform.topUp) {
-    return drag("seat-burner", "把酒精灯放到升降台上",
-      ...place(main, burner, position(burner), position(platform.topUp, 9, -70), center(burner, .5, .82)));
-  }
-  if (!flameAtTubeHeight(wick, points.bottom, scale)) {
-    const travel = points.bottom.y + flameCoreRise * scale - wick.y;
-    return liftCue(main, platform, "adjust-lift-height", "调整升降台的高度或位置，让酒精灯焰芯与试管底部大致同高", 0, travel);
-  }
+  if (!flameBelow(burner.getLightOnPoint(), points.reagent, scale)) return heatAlignmentCue(main, burner, platform, points, scale);
   if (burner.isCovered()) {
     return drag("uncap", "取下灯帽，准备点燃酒精灯", ...remove(main, burner.head, center(burner.head), -180 * scale, -115 * scale));
   }
@@ -300,7 +305,10 @@ function heatCue(main, {burner, platform, tube, match, matchStick}, sample, scal
     return ignitionCue(main, burner, match, matchStick);
   }
   const from = hitPoint(main, burner, center(burner, .5, .82));
-  return {id: "swing-preheat", kind: "shake", text: "轻轻晃动酒精灯进行预热，松手后酒精灯会自动回到升降台上",
+  const text = platform && burner.parent === platform.topUp
+    ? "轻轻晃动酒精灯进行预热，松手后酒精灯会自动回到升降台上"
+    : "轻轻晃动酒精灯进行预热，松手后酒精灯会自动回到加热位置";
+  return {id: "swing-preheat", kind: "shake", text,
     from, to: offset(from, 36 * main.W / main.canvas.getBoundingClientRect().width, 0), focus: burner.getBounds(), item: burner};
 }
 
@@ -376,15 +384,8 @@ function collectCue(main, items, sample) {
     const finishing = finishCollectionCue(main, items, sample);
     if (finishing) return finishing;
   }
-  if (sample.preheated && !sample.heating && platform && burner.isBurning) {
-    const {bottom, reagent} = heatingPoints(tube);
-    const wick = burner.getLightOnPoint();
-    const scale = main.viewStack.scale.x;
-    if (!flameAtTubeHeight(wick, bottom, scale)) {
-      return liftCue(main, platform, "adjust-lift-height", "调整升降台的高度或位置，让酒精灯焰芯与试管底部大致同高",
-        0, bottom.y + flameCoreRise * scale - wick.y);
-    }
-    return liftCue(main, platform, "align-lift", "移动升降台底座，让火焰对准试管底部", reagent.x - wick.x, 0);
+  if (sample.preheated && !sample.heating && burner.isBurning) {
+    return heatAlignmentCue(main, burner, platform, heatingPoints(tube), main.viewStack.scale.x);
   }
   const vessel = outlet.currentContainer;
   if (vessel && bottles.includes(vessel)) {
@@ -428,6 +429,11 @@ function stopCue(main, {outlet, burner, flume}, scale, collected) {
   return null;
 }
 
+function currentStep(scene, evidence) {
+  return scene === "prepared" || scene === "equipment"
+    ? steps.find(({id}) => evidence(id)?.result !== "pass")?.id : scene;
+}
+
 function activeCue(main, scene, sample, evidence) {
   const items = equipment(main);
   const scale = main.viewStack.scale.x;
@@ -447,7 +453,7 @@ function activeCue(main, scene, sample, evidence) {
     },
     stop: () => stopCue(main, items, scale),
   };
-  const step = isFullRun ? Object.keys(stages).find(id => evidence(id)?.result !== "pass") : scene;
+  const step = currentStep(scene, evidence);
   if (!step) return null;
   if (!items.tube || !items.outlet || !items.flume || !items.burner) {
     return wait("restore-tools", "请补齐制氧装置，也可以重置台面再试");
@@ -509,6 +515,7 @@ export function start({scene, evidence, revealBench, independent = false, showIm
   let guidedDrag = null;
   let attemptedAction;
   let checkingAction;
+  let lockedDrag;
   let waitingSince;
   let waitingKey;
   const cycle = independent ? createHintCycle() : null;
@@ -536,6 +543,24 @@ export function start({scene, evidence, revealBench, independent = false, showIm
       if (node.isEquipment) return false;
     }
     return false;
+  }
+
+  function operationAt(main, x, y) {
+    const cue = activeCue(main, scene, sample, evidence);
+    const hit = hitAt(main, x, y);
+    let recognized = Boolean(cue?.item && hitWithin(hit, cue.item) || cue?.alternatives?.some(item => hitWithin(hit, item)));
+    let action = cue;
+    const {burner, platform} = equipment(main);
+    const liftControl = platform && (hitWithin(hit, platform.rotateAxleControl) || hitWithin(hit, platform));
+    const lampBody = burner && hitWithin(hit, burner) && !hitWithin(hit, burner.head);
+    if ((liftControl || lampBody) && (cue?.adjustable ||
+        ["uncap", "take-lit-match", "light-burner-with-match", "lighting-match"].includes(cue?.id))) {
+      recognized = true;
+      action = {...cue, adjustable: true};
+    }
+    const step = currentStep(scene, evidence);
+    const label = lockedEquipment(step, hit, recognized);
+    return {cue, action, recognized, label, step};
   }
 
   function rotationFor(main, cue) {
@@ -672,17 +697,14 @@ export function start({scene, evidence, revealBench, independent = false, showIm
     if (event.button !== 0 || pointers.size || (!independent && !allowed(event.clientX, event.clientY))) return block(event);
     const main = window.chemicalMain;
     if (onInvalid && (isPaused?.() || inspectAction(main, performance.now(), !checkingAction?.recognized))) return block(event);
-    pointers.add(event.pointerId);
-    const raw = onInvalid ? activeCue(main, scene, sample, evidence) : null;
-    const hit = onInvalid ? hitAt(main, event.clientX, event.clientY) : null;
-    let recognized = Boolean(raw?.item && hitWithin(hit, raw.item) || raw?.alternative && hitWithin(hit, raw.alternative));
-    let action = raw;
-    const platform = onInvalid && equipment(main).platform;
-    if (platform?.rotateAxleControl && hitWithin(hit, platform.rotateAxleControl) &&
-        ["seat-burner", "uncap", "take-lit-match", "light-burner-with-match", "lighting-match"].includes(raw?.id)) {
-      recognized = true;
-      action = {...raw, adjustable: true};
+    if (lockedDrag) return block(event);
+    const operation = onInvalid ? operationAt(main, event.clientX, event.clientY) : {};
+    const {cue: raw, action, recognized, label, step} = operation;
+    if (label) {
+      lockedDrag = {id: event.pointerId, x: event.clientX, y: event.clientY, label, step};
+      return block(event);
     }
+    pointers.add(event.pointerId);
     if (onInvalid) {
       const caps = new Set(main.viewStack.eqChildren.filter(reagentCapPending));
       const animated = new Set(Array.from(caps, bottle => bottle.head));
@@ -714,7 +736,7 @@ export function start({scene, evidence, revealBench, independent = false, showIm
     if (isEquipmentCard(event.target)) return block(event);
     if (event.target !== canvas()) return;
     const point = event.changedTouches?.[0] ?? event;
-    if ((event.button ?? 0) !== 0 || (event.touches?.length ?? 1) > 1 ||
+    if (lockedDrag || (event.button ?? 0) !== 0 || (event.touches?.length ?? 1) > 1 ||
         (!independent && !allowed(point.clientX, point.clientY))) block(event);
   };
   const nativeClick = event => {
@@ -734,8 +756,23 @@ export function start({scene, evidence, revealBench, independent = false, showIm
   const contextMenu = event => {
     if (onInvalid && event.target === canvas()) block(event);
   };
+  const move = event => {
+    if (event.pointerId !== lockedDrag?.id) return;
+    block(event);
+    if (Math.hypot(event.clientX - lockedDrag.x, event.clientY - lockedDrag.y) >= 5) lockedDrag.moved = true;
+  };
   const up = event => {
     registerActivity();
+    if (event.pointerId === lockedDrag?.id) {
+      move(event);
+      const {label, step, moved} = lockedDrag;
+      lockedDrag = null;
+      if (moved) {
+        const title = steps.find(item => item.id === step)?.title ?? "当前操作";
+        onInvalid?.(`「${title}」期间需要保持${label}的位置。请按当前提示操作。`, true);
+      }
+      return;
+    }
     if (!pointers.delete(event.pointerId)) return;
     snapGuidedDrag(event);
     settleUntil = performance.now() + 360;
@@ -746,6 +783,10 @@ export function start({scene, evidence, revealBench, independent = false, showIm
   };
   const cancel = event => {
     registerActivity();
+    if (event.pointerId === lockedDrag?.id) {
+      lockedDrag = null;
+      return;
+    }
     if (!pointers.delete(event.pointerId)) return;
     settleUntil = performance.now() + 360;
     guidedDrag = null;
@@ -755,6 +796,7 @@ export function start({scene, evidence, revealBench, independent = false, showIm
     pointers.clear();
     guidedDrag = null;
     attemptedAction = null;
+    lockedDrag = null;
     settleUntil = 0;
     registerActivity();
   };
@@ -776,7 +818,7 @@ export function start({scene, evidence, revealBench, independent = false, showIm
       return;
     }
     const now = performance.now();
-    if (pointers.size || now < settleUntil) return;
+    if (pointers.size || lockedDrag || now < settleUntil) return;
     if (onInvalid && inspectAction(main, now)) return;
     lastCue = viewportCue(main, activeCue(main, scene, sample, evidence));
     if (lastCue?.id === "collecting" || lastCue?.kind !== "wait" || waitingKey !== lastCue.id) {
@@ -788,6 +830,7 @@ export function start({scene, evidence, revealBench, independent = false, showIm
     render(!cycle || lastCue?.kind === "wait" || visible ? lastCue : null, Boolean(cycle));
   };
   window.addEventListener("pointerdown", down, true);
+  window.addEventListener("pointermove", move, true);
   window.addEventListener("touchstart", nativeDown, {capture: true, passive: false});
   window.addEventListener("mousedown", nativeDown, true);
   window.addEventListener("click", nativeClick, true);
@@ -816,6 +859,7 @@ export function start({scene, evidence, revealBench, independent = false, showIm
     stop() {
       clearInterval(timer);
       window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointermove", move, true);
       window.removeEventListener("touchstart", nativeDown, true);
       window.removeEventListener("mousedown", nativeDown, true);
       window.removeEventListener("click", nativeClick, true);

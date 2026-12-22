@@ -1,5 +1,5 @@
-import * as bench from "./oxygen/nb.js?v=guided-layout-48";
-import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-48";
+import * as bench from "./oxygen/nb.js?v=guided-layout-50";
+import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-50";
 import {setupEquipmentTouch} from "./oxygen/equipment-touch.js";
 
 const options = new URLSearchParams(location.search);
@@ -152,11 +152,27 @@ function guidedNotes() {
   return sections.length ? `<div class="cluster">${sections.join("")}</div>` : "";
 }
 
+function operationDetails(open) {
+  if (!lesson.steps.some(step => step.actions?.length)) return "";
+  return `<details id="operation-details" class="lumen-operation-details"${open ? " open" : ""}>
+    <summary>操作小步骤</summary>
+    <div class="lumen-operation-groups">${lesson.steps.filter(step => step.actions?.length).map(step => `
+      <section><h3>${escapeText(step.short)} · ${escapeText(step.title)}</h3>
+        <ol>${step.actions.map(action => `<li>${escapeText(action)}</li>`).join("")}</ol></section>`).join("")}
+    </div></details>`;
+}
+
 function renderWork() {
+  const previous = panel.querySelector("#operation-details");
+  const restoreFocus = document.activeElement === previous?.firstElementChild;
+  const scrollTop = panel.scrollTop;
   panel.innerHTML = `<h2>${escapeText(lesson.workTitle)}</h2>
     <p class="lede">${escapeText(mode === "guided" ? lesson.guidedText : lesson.independentText)}</p>
     ${lesson.steps.length ? `<ol class="experiment-steps" aria-label="实验操作步骤">${stepRows()}</ol>` : ""}
+    ${operationDetails(previous?.open)}
     ${mode === "guided" ? guidedNotes() : ""}`;
+  if (previous?.open) panel.scrollTop = scrollTop;
+  if (restoreFocus) panel.querySelector("#operation-details summary")?.focus({preventScroll: true});
 }
 
 function errorText(error) {
@@ -204,7 +220,6 @@ function renderReport() {
 }
 
 function stopSceneGuide() {
-  delete document.body.dataset.oxygenGuidance;
   guide?.stop();
   guide = undefined;
 }
@@ -218,7 +233,6 @@ function stopObservingScene() {
 function startSceneGuide({showImmediately = false} = {}) {
   const retry = phase === "retry";
   if (mode === "guided" || retry) {
-    if (isOxygen) document.body.dataset.oxygenGuidance = "";
     guide = lesson.startGuide({
       scene: isOxygen && activeScene === "display" && !retry ? "prepared" : activeScene,
       evidence: id => (retry ? correctionEvidence : firstAttemptEvidence).get(id),

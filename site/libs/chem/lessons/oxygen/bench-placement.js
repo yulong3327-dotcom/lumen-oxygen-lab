@@ -22,6 +22,23 @@ export function usesTabletop(item, layer) {
     !item.ifPlugIn && !item.lumenLoading && !item.getMedicineFrom;
 }
 
+export function needsTabletopSupport(item, layer) {
+  if (item.parent !== layer || item.name === "MatchStick" || /^RubberCatheter/.test(item.name)) return false;
+  // A cap can be a bare display object. Connections to a vessel can also keep
+  // an equipment reference after detaching, so check the parent for support.
+  return Boolean((item.isEquipment || item.name === "head") && !item.currentContainer &&
+    !item.ifPlugIn && !item.lumenLoading && !item.getMedicineFrom);
+}
+
+export function tabletopSupportY(item, bounds) {
+  const base = benchFootprint(item);
+  if (base && ["IronSupport", "ElevatorPlatform"].includes(item.name)) return base.y;
+  // Keep the part that appears to rest on the table past the edge, leaving
+  // vertical bodies free to extend in front of the wall.
+  const body = base ?? (item.bg?.parent === item && item.bg.visible ? item.bg.getBounds() : bounds);
+  return body.y + body.height * (/^(?:Cotton|GlassSheet|HotTowel|LabSpoon|PaperChannel|head)$/.test(item.name) ? .5 : .9);
+}
+
 export function restingBody(item, body, contact) {
   if (["IronSupport", "ElevatorPlatform", "Cotton"].includes(item.name)) body = contact;
   return inset(body, .08);
@@ -109,14 +126,14 @@ export function overlaps(a, b) {
   return a.x < right(b) && right(a) > b.x && a.y < bottom(b) && bottom(a) > b.y;
 }
 
-export function placementLimits(bounds, contact, area, tabletop = area.top) {
+export function placementLimits(bounds, contact, area, tabletop = area.top, supportY = bottom(contact)) {
   let minX = area.left - bounds.x;
   let maxX = area.right - right(bounds);
   if (minX > maxX) minX = maxX = (minX + maxX) / 2;
-  let minY = Math.max(area.top - bounds.y, tabletop - bottom(contact));
+  let minY = Math.max(area.top - bounds.y, tabletop - supportY);
   const maxY = area.bottom - bottom(bounds);
   // Keep the foot on the tabletop even when a tall object cannot fit the viewport.
-  if (minY > maxY) minY = Math.max(maxY, tabletop - bottom(contact));
+  if (minY > maxY) minY = Math.max(maxY, tabletop - supportY);
   return {minX, maxX, minY, maxY: Math.max(minY, maxY)};
 }
 
