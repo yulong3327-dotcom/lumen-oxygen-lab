@@ -7,8 +7,13 @@ export function liftSnapOffset(wick, {bottom, reagent}, scale) {
     y: Math.abs(y) <= 64 * scale ? y : 0};
 }
 
+export function flameAlignment(wick, target, scale) {
+  const height = (wick.y - target.y) / scale;
+  return {horizontal: Math.abs(wick.x - target.x) <= 78 * scale, vertical: height >= 48 && height <= 172};
+}
+
 // Use the same flame position for guidance, preheating and gas collection.
 export function flameBelow(wick, target, scale) {
-  const height = (wick.y - target.y) / scale;
-  return Math.abs(wick.x - target.x) <= 78 * scale && height >= 48 && height <= 172;
+  const {horizontal, vertical} = flameAlignment(wick, target, scale);
+  return horizontal && vertical;
 }

@@ -1,9 +1,9 @@
-import {heatingPoints, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge, bottleOnTabletop, reagentCapPending} from "./nb.js?v=guided-layout-50";
-import {flameCoreRise, flameBelow} from "./heating-geometry.js?v=guided-layout-50";
-import {render} from "./guide-ui.js?v=guided-layout-50";
+import {heatingPoints, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge, bottleOnTabletop, reagentCapPending} from "./nb.js?v=guided-layout-51";
+import {flameAlignment, flameCoreRise, flameBelow} from "./heating-geometry.js?v=guided-layout-51";
+import {render} from "./guide-ui.js?v=guided-layout-51";
 import {createHintCycle} from "./hint-cycle.js?v=2";
-import {collectionReminder, steps} from "./steps.js?v=guided-layout-50";
-import {interactionChanged, interactionState, lockedEquipment} from "./guided-interaction.js?v=guided-layout-50";
+import {collectionReminder, steps} from "./steps.js?v=guided-layout-51";
+import {interactionChanged, interactionState, lockedEquipment} from "./guided-interaction.js?v=guided-layout-51";
 
 const contactCues = new Set(["wrap-towel", "take-powder", "fill-paper", "add-powder", "insert-paper",
   "add-cotton", "clamp-tube", "cover-bottle", "light-burner-with-match"]);
@@ -281,10 +281,11 @@ function liftCue(main, platform, id, label, dx, dy) {
 function heatAlignmentCue(main, burner, platform, {bottom, reagent}, scale) {
   const wick = burner.getLightOnPoint();
   const label = "调整升降台的高度或位置，也可以移动酒精灯，让火焰对准试管底部";
-  const x = reagent.x - wick.x;
-  const y = bottom.y + flameCoreRise * scale - wick.y;
+  const {horizontal, vertical} = flameAlignment(wick, reagent, scale);
+  const x = horizontal ? 0 : reagent.x - wick.x;
+  const y = vertical ? 0 : bottom.y + flameCoreRise * scale - wick.y;
   if (platform && burner.parent === platform.topUp) {
-    return Math.abs(y) > 46 * scale
+    return !vertical
       ? liftCue(main, platform, "adjust-lift-height", `${label}。接近时松手可自动对准`, 0, y)
       : liftCue(main, platform, "align-lift", `${label}。接近时松手可自动对准`, x, 0);
   }
@@ -295,7 +296,7 @@ function heatAlignmentCue(main, burner, platform, {bottom, reagent}, scale) {
 function heatCue(main, {burner, platform, tube, match, matchStick}, sample, scale) {
   const points = heatingPoints(tube);
   if (sample.preheated) return null;
-  if (burner.lumenPreheatReturning) return wait("return-burner", "酒精灯正在回到升降台");
+  if (burner.lumenPreheatReturning) return wait("return-burner", "酒精灯正在回到加热位置");
   if (!flameBelow(burner.getLightOnPoint(), points.reagent, scale)) return heatAlignmentCue(main, burner, platform, points, scale);
   if (burner.isCovered()) {
     return drag("uncap", "取下灯帽，准备点燃酒精灯", ...remove(main, burner.head, center(burner.head), -180 * scale, -115 * scale));

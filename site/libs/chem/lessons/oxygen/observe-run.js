@@ -1,6 +1,6 @@
-import {bottleOnTabletop, consumeMatch, heatingPoints, runtime} from "./nb.js?v=guided-layout-50";
-import {flameBelow} from "./heating-geometry.js?v=guided-layout-50";
-import {collectionReminder, steps} from "./steps.js?v=guided-layout-50";
+import {bottleOnTabletop, consumeMatch, heatingPoints, runtime} from "./nb.js?v=guided-layout-51";
+import {flameBelow} from "./heating-geometry.js?v=guided-layout-51";
+import {collectionReminder, steps} from "./steps.js?v=guided-layout-51";
 
 export function observeRun(onEvidence, onSample, {
   mode: initialMode = "guided", currentMode, stepId, resume,
