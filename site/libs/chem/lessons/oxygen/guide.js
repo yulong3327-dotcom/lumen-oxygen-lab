@@ -1,6 +1,7 @@
-import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge, bottleOnTabletop, reagentCapPending} from "./nb.js?v=guided-layout-46";
-import {render} from "./guide-ui.js?v=guided-layout-46";
+import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge, bottleOnTabletop, reagentCapPending} from "./nb.js?v=guided-layout-47";
+import {render} from "./guide-ui.js?v=guided-layout-47";
 import {createHintCycle} from "./hint-cycle.js?v=2";
+import {collectionReminder} from "./steps.js?v=guided-layout-47";
 
 const contactCues = new Set(["wrap-towel", "take-powder", "fill-paper", "add-powder", "insert-paper",
   "add-cotton", "clamp-tube", "cover-bottle", "light-burner-with-match"]);
@@ -307,7 +308,7 @@ function heatCue(main, {burner, platform, tube, match, matchStick}, sample, scal
 function ignitionCue(main, burner, match, matchStick) {
   if (matchStick) {
     const tip = matchStick.getLightOnPoint();
-    return drag("light-burner-with-match", "把燃烧的火柴移到酒精灯灯芯旁，点燃酒精灯",
+    return drag("light-burner-with-match", "把燃烧的火柴移到酒精灯灯芯旁，点燃酒精灯后火柴会自动消失",
       ...place(main, matchStick, tip, burner.getLightOnPoint(), center(matchStick, .65)));
   }
   if (match?.match && !match.match.visible) return wait("lighting-match", "火柴正在点燃");
@@ -338,7 +339,8 @@ function finishCollectionCue(main, items, sample) {
   if (!bottle) return null;
   const scale = main.viewStack.scale.x;
   if (outlet.currentContainer === bottle) {
-    return immerseCue(main, {outlet, flume}, "clear-bottle-mouth", "集气瓶已充满氧气，把导管口移到瓶口旁，继续留在水中");
+    return immerseCue(main, {outlet, flume}, "clear-bottle-mouth",
+      "集气瓶已充满氧气，把导管口挪到瓶口旁，先留在水中。集气瓶正放到台面后，才能把导管口移出水面");
   }
   if (!bottle.isCoverGS || bottle.openArea || plate?.parent !== bottle) {
     if (!plate) return wait("find-glass-sheet", "请取用玻璃片盖住集气瓶口");
@@ -379,8 +381,8 @@ function collectCue(main, items, sample) {
   if (vessel && bottles.includes(vessel)) {
     if (sample.collectionWasEarly || sample.collectionStalled) {
       const instruction = sample.collectionStalled
-        ? "集气水位暂未变化。把导管口移回水槽，观察气泡后再接入集气瓶"
-        : "把导管口移回水槽排气，等气泡连续冒出";
+        ? `集气水位暂未变化。把导管口移回水槽。${collectionReminder}`
+        : `把导管口移回水槽排气。${collectionReminder}`;
       return immerseCue(main, {outlet, flume}, "resume-purge", instruction);
     }
     const progress = sample.collectionProgress;
@@ -391,13 +393,13 @@ function collectCue(main, items, sample) {
   const tip = position(outlet.dripArea);
   if (!wet(vessel)) {
     const waterTarget = position(flume, 210, 190);
-    return drag("vent-in-water", "把导管口放进水槽，先排出装置里的空气", ...place(main, outlet, tip, waterTarget, source));
+    return drag("vent-in-water", `把导管口放进水槽，先排出装置里的空气。${collectionReminder}`, ...place(main, outlet, tip, waterTarget, source));
   }
-  if (!sample.purged) return wait("venting", "观察水槽里的气泡，等气泡连续冒出");
+  if (!sample.purged) return wait("venting", `观察水槽里的气泡。${collectionReminder}`);
   const bottle = bottles.find(isInverted);
   if (!bottle) return wait("reset-prepared-bottle", "重置台面，恢复预设的满水倒置集气瓶");
   const mouth = position(bottle, 112, 20);
-  return drag("collect-bottle", "把导管口移入倒置的集气瓶", ...place(main, outlet, tip, mouth, source));
+  return drag("collect-bottle", "导管口气泡已连续均匀，把导管口移入倒置的集气瓶", ...place(main, outlet, tip, mouth, source));
 }
 
 function stopCue(main, {outlet, burner, flume}, scale, collected) {
@@ -428,7 +430,12 @@ function activeCue(main, scene, sample, evidence) {
     heat: () => heatCue(main, items, sample, scale) ?? wait("heating", "观察药品受热，等导管开始排气"),
     collect: () => sample.collected || (isFullRun && evidence("heat")?.result === "pass" && sample.heating)
       ? collectCue(main, items, sample) : collectStageCue(main, items, sample, scale),
-    withdraw: () => stopCue(main, items, scale, evidence("collect")?.upright),
+    withdraw: () => {
+      if (isFullRun && sample.collected && !sample.bottlePlaced) {
+        return finishCollectionCue(main, items, sample) ?? stopCue(main, items, scale, true);
+      }
+      return stopCue(main, items, scale, evidence("collect")?.upright);
+    },
     stop: () => stopCue(main, items, scale),
   };
   const step = isFullRun ? Object.keys(stages).find(id => evidence(id)?.result !== "pass") : scene;

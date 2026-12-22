@@ -4,11 +4,11 @@ import {lockGlassShape} from "./rigid-glass.js?v=1";
 
 const lessonAssets = "/libs/chem/lessons/oxygen/";
 const workbenchColor = 0xcbdcf0;
-const liftSceneVersion = "?v=guided-layout-46";
+const liftSceneVersion = "?v=guided-layout-47";
 const scenePaths = Object.freeze({
   prepared: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   equipment: `${lessonAssets}scene-equipment.json${liftSceneVersion}`,
-  display: `${lessonAssets}scene-free.json?v=guided-layout-46`,
+  display: `${lessonAssets}scene-free.json?v=guided-layout-47`,
   leak: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   load: `${lessonAssets}scene-load.json${liftSceneVersion}`,
   secure: `${lessonAssets}scene-secure.json${liftSceneVersion}`,
@@ -18,7 +18,7 @@ const scenePaths = Object.freeze({
   stop: `${lessonAssets}scene-extinguish.json${liftSceneVersion}`,
 });
 const portraitWorkbench = matchMedia("(max-width: 900px) and (orientation: portrait)");
-const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-46`;
+const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-47`;
 // Default mass for one guided scoop of potassium permanganate.
 const oxygenScoopGrams = 15;
 export const flameGap = 140;
@@ -28,6 +28,8 @@ const burnerSeatY = -70;
 const burnersWithLiftSeat = new WeakSet();
 const bottlesWithManualRotation = new WeakSet();
 const classroomMatchboxes = new WeakSet();
+const classroomMatches = new WeakMap();
+const matchBurnTime = 12000;
 const pendingReagentCaps = new WeakMap();
 export const reagentCapPending = bottle => pendingReagentCaps.has(bottle);
 export const tubeTilt = 95 * Math.PI / 180;
@@ -441,6 +443,7 @@ function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false
       if (isOxygen && pendingReagentCaps.has(item)) closeReagentAfterScoop(item);
       installBurnerLiftSeat(item);
       if (isOxygen && item.name === "Match") installMatchbox(item);
+      if (isOxygen && item.name === "MatchStick") clearSpentMatch(main, item);
       if (isOxygen && item.name === "GasCollectingBottle" && !bottlesWithManualRotation.has(item)) {
         // NB restores loose equipment to zero on drop if it remembers a prior
         // attachment angle. Keep a sealed bottle at the angle the student held it.
@@ -652,6 +655,34 @@ function installMatchbox(box) {
       if (!box.destroyed) match.visible = true;
     });
   });
+}
+
+export function consumeMatch(stick) {
+  stick.lightOff(true);
+  stick.starOff?.();
+  classroomMatches.set(stick, {spent: true});
+}
+
+function clearSpentMatch(main, stick) {
+  if (!stick.isCreationComplete || stick.destroyed || !stick.parent) return;
+  let state = classroomMatches.get(stick);
+  const burning = Boolean(stick.checkIsFire?.());
+  if (!state && burning) {
+    state = {expires: performance.now() + matchBurnTime};
+    classroomMatches.set(stick, state);
+  }
+  if (!state || state.fading || stick.isDragging || stick.isTouchDown) return;
+  if (burning && !state.spent && performance.now() < state.expires) return;
+  if (burning) stick.lightOff(true);
+  stick.starOff?.();
+  state.fading = true;
+  stick.interactive = false;
+  stick.interactiveChildren = false;
+  window.TweenMax.to(stick, .35, {alpha: 0, onComplete() {
+    if (!main.isRestoring && !stick.destroyed && stick.parent) {
+      main.execute(window.NBCommand.DELETE_EQUIPMENT, {eq: [stick]});
+    }
+  }});
 }
 
 function calibrateScoop(spoon) {

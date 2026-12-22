@@ -1,5 +1,5 @@
-import * as bench from "./oxygen/nb.js?v=guided-layout-46";
-import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-46";
+import * as bench from "./oxygen/nb.js?v=guided-layout-47";
+import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-47";
 import {setupEquipmentTouch} from "./oxygen/equipment-touch.js";
 
 const options = new URLSearchParams(location.search);
@@ -129,7 +129,7 @@ function stepRows() {
   return lesson.steps.map(step => {
     const passed = firstAttemptEvidence.has(step.id);
     return `<li${step === current ? ' class="current" aria-current="step"' : passed ? ' class="done"' : ""}>
-      <div><b>${escapeText(step.short)}</b><strong>${escapeText(step.title)}</strong></div><span>${passed ? "已完成" : step === current ? "进行中" : "待操作"}</span></li>`;
+      <div><b>${escapeText(step.short)}</b><strong>${escapeText(step.title)}${step.note ? `<br><small>${escapeText(step.note)}</small>` : ""}</strong></div><span>${passed ? "已完成" : step === current ? "进行中" : "待操作"}</span></li>`;
   }).join("");
 }
 

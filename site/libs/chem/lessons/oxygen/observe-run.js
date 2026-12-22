@@ -1,5 +1,5 @@
-import {bottleOnTabletop, flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-46";
-import {steps} from "./steps.js?v=guided-layout-46";
+import {bottleOnTabletop, consumeMatch, flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-47";
+import {collectionReminder, steps} from "./steps.js?v=guided-layout-47";
 
 export function observeRun(onEvidence, onSample, {
   mode: initialMode = "guided", currentMode, stepId, resume,
@@ -7,7 +7,7 @@ export function observeRun(onEvidence, onSample, {
 } = {}) {
   const getMode = () => currentMode?.() ?? initialMode;
   const oxygenRich = .65;
-  const purgeDuration = 900;
+  const purgeDuration = 1500;
   const waterAtBottleMouth = 2;
   const collectionStallTime = 18000;
   const completed = new Set(resume?.completed ?? []);
@@ -171,7 +171,9 @@ export function observeRun(onEvidence, onSample, {
     const source = density(tube);
     const now = performance.now();
     const released = pointers.size === 0;
-    const gasFlow = Boolean(outlet?.bubbleParticle && !outlet.bubbleParticle.particleRemoved);
+    const effect = outlet?.bubbleParticle;
+    const gasFlow = Boolean(effect && !effect.particleRemoved);
+    const bubbling = gasFlow && effect.mol > 1e-8 && !effect.lostBubbleCount;
     if (!observed && resume && outlet) {
       if (resume.sample.leakObserved) checkedForLeaks = outlet;
       if (resume.sample.purged) purgedOutlet = outlet;
@@ -269,9 +271,13 @@ export function observeRun(onEvidence, onSample, {
       pass("heat", {preheated, ...(warming ? {temperature} : {sourceOxygen: source})});
     }
 
-    if (heating && source >= oxygenRich && flumeOutlet && gasFlow) ventingSince ??= now;
-    else ventingSince = null;
-    if (ventingSince !== null && now - ventingSince >= purgeDuration) purgedOutlet = flumeOutlet;
+    if (flumeOutlet && heating && source >= oxygenRich && bubbling) {
+      ventingSince ??= now;
+      if (now - ventingSince >= purgeDuration) purgedOutlet = flumeOutlet;
+    } else {
+      ventingSince = null;
+      if (released && flumeOutlet) purgedOutlet = null;
+    }
     if (!warm.length && !collectedOutlet) purgedOutlet = null;
 
     const bottle = outlet?.currentContainer;
@@ -288,9 +294,9 @@ export function observeRun(onEvidence, onSample, {
       } else if (sealed && !collecting.sealedEarly) {
         collectionInterrupted = true;
         error("collect", "sealed-before-full", "集气瓶还未集满。请等瓶内水位降到瓶口，再将导管口移到瓶口旁的水中，用玻璃片盖严瓶口。");
-      } else if (bottle !== activeBottle && inPosition && !sealed && flumeOutlet && !stalled) {
+      } else if (bottle !== activeBottle && inPosition && !sealed && !stalled) {
         collectionInterrupted = true;
-        error("collect", "outlet-moved-before-full", "导管口已移出集气瓶，瓶内的水还未排完。请等气泡连续冒出，再把导管放回瓶内继续集气。");
+        error("collect", "outlet-moved-before-full", `导管口已移出集气瓶，瓶内的水还未排完。请把导管口移到瓶口旁的水中。${collectionReminder}`);
       }
       collecting.positionLost = !inPosition;
       collecting.sealedEarly = sealed;
@@ -302,11 +308,11 @@ export function observeRun(onEvidence, onSample, {
         if (!inverted || !bottleInFlume(bottle)) {
           issue = ["bottle-position", "集气瓶的瓶口需要朝下并浸在水槽里。调整好后再把导管口伸入瓶口。"];
         } else if (!preheated) {
-          issue = ["collection-before-preheat", "导管口提前伸进了集气瓶。请先在「点」这一步完成预热，再把导管口放在瓶口旁的水中排气。等气泡连续冒出后，再把导管口移入瓶口。"];
+          issue = ["collection-before-preheat", `导管口提前伸进了集气瓶。请先在「点」这一步完成预热，再把导管口放在瓶口旁的水中排气。${collectionReminder}`];
         } else if (!heating) {
-          issue = ["collection-before-heating", "导管口提前伸进了集气瓶。请先让试管内的药品受热，再把导管口移到瓶口旁的水中排气。"];
+          issue = ["collection-before-heating", `导管口提前伸进了集气瓶。请先让试管内的药品受热，再把导管口移到瓶口旁的水中排气。${collectionReminder}`];
         } else if (purgedOutlet !== outlet) {
-          issue = ["collection-before-purge", "导管口提前伸进了集气瓶。请先把导管口移到瓶口旁的水中，等气泡连续冒出后再移入瓶口。"];
+          issue = ["collection-before-purge", `导管口提前伸进了集气瓶。请先把导管口移到瓶口旁的水中。${collectionReminder}`];
         }
         collecting = {bottle, waterAtEntry: waterRemaining,
           lastWater: waterRemaining, lastProgressAt: now,
@@ -332,8 +338,10 @@ export function observeRun(onEvidence, onSample, {
       collecting = null;
     }
     const justWithdrew = released && observed && previousWet && isDry(outlet);
-    const bottleWasPlaced = completed.has("collect");
-    if (justWithdrew && !stepId && collectedBottle && !bottleWasPlaced) {
+    const bottlePlaced = Boolean(collectedBottle && !collectedBottle.destroyed &&
+      bottleSealed(collectedBottle) && !bottleInFlume(collectedBottle) &&
+      Math.cos(collectedBottle.rotation) >= .98 && bottleOnTabletop(main, collectedBottle) && density(collectedBottle) > .9);
+    if (justWithdrew && !stepId && collectedBottle && !bottlePlaced) {
       error("withdraw", "withdraw-before-bottle-placed", "请先用玻璃片盖好集气瓶，把它取出并正放在台面上，再把导管口移出水面。");
     } else if (justWithdrew && !collectionInterrupted && heating && !collectedOutlet && (isBottle(previousVessel) || completed.has("heat"))) {
       error("withdraw", "early-withdrawal", isBottle(previousVessel)
@@ -354,8 +362,7 @@ export function observeRun(onEvidence, onSample, {
         error("collect", "opened-collected-bottle", "玻璃片移开后氧气会逸出，请保持集气瓶封好。");
       }
       previousCollectionBottle = {sealed, inFlume};
-      if (sealed && !inFlume && bottleOnTabletop(main, collectedBottle) &&
-          Math.cos(collectedBottle.rotation) >= .98 && density(collectedBottle) > .9) {
+      if (bottlePlaced) {
         pass("collect", {oxygen: density(collectedBottle), water: water(collectedBottle), sealed: true, upright: true});
       }
     }
@@ -364,7 +371,7 @@ export function observeRun(onEvidence, onSample, {
       collectedOutlet ??= wetOutlet;
     }
     if (released && isDry(collectedOutlet) && withdrawnOutlet !== collectedOutlet &&
-        ((bottleWasPlaced && justWithdrew) || stepId === "withdraw" || stepId === "stop")) {
+        ((bottlePlaced && justWithdrew) || stepId === "withdraw" || stepId === "stop")) {
       withdrawnOutlet = collectedOutlet;
       withdrawnWhileBurning = warm.length > 0;
       if (withdrawnWhileBurning) pass("withdraw");
@@ -424,6 +431,7 @@ export function observeRun(onEvidence, onSample, {
       collectionStalled: Boolean(pendingCollection && now - collecting.lastProgressAt >= collectionStallTime),
       collected: Boolean(collectedOutlet),
       collectedBottle: collectedBottle?.getUUID(),
+      bottlePlaced,
       withdrawn: Boolean(withdrawnOutlet) || (stepId === "stop" && isDry(outlet)),
     });
     observed = true;
@@ -472,7 +480,7 @@ export function observeRun(onEvidence, onSample, {
     });
     if (burner) {
       burner.lightOn();
-      match.lightOff();
+      if (burner.isBurning) consumeMatch(match);
     }
   }
   const up = event => {
