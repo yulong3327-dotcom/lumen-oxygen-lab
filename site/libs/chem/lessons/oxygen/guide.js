@@ -1,9 +1,9 @@
-import {heatingPoints, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge, bottleOnTabletop, reagentCapPending} from "./nb.js?v=guided-layout-54";
-import {flameAlignment, flameCoreRise, flameBelow} from "./heating-geometry.js?v=guided-layout-54";
-import {render} from "./guide-ui.js?v=guided-layout-54";
+import {heatingPoints, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge, bottleOnTabletop, reagentCapPending} from "./nb.js?v=guided-layout-55";
+import {flameAlignment, flameCoreRise, flameBelow} from "./heating-geometry.js?v=guided-layout-55";
+import {render} from "./guide-ui.js?v=guided-layout-55";
 import {createHintCycle} from "./hint-cycle.js?v=2";
-import {collectionReminder, steps} from "./steps.js?v=guided-layout-54";
-import {interactionChanged, interactionState, interactionWithinStep, lockedEquipment} from "./guided-interaction.js?v=guided-layout-54";
+import {collectionReminder, steps} from "./steps.js?v=guided-layout-55";
+import {interactionChanged, interactionState, interactionWithinStep, lockedEquipment} from "./guided-interaction.js?v=guided-layout-55";
 
 const contactCues = new Set(["wrap-towel", "take-powder", "fill-paper", "add-powder", "insert-paper",
   "add-cotton", "clamp-tube", "cover-bottle", "light-burner-with-match"]);

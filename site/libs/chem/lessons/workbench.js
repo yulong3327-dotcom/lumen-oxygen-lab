@@ -1,5 +1,5 @@
-import * as bench from "./oxygen/nb.js?v=guided-layout-54";
-import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-54";
+import * as bench from "./oxygen/nb.js?v=guided-layout-55";
+import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-55";
 import {setupEquipmentTouch} from "./oxygen/equipment-touch.js";
 
 const options = new URLSearchParams(location.search);
@@ -295,7 +295,7 @@ function switchModeInPlace(next) {
   startSceneGuide({showImmediately: next === "guided"});
 }
 
-async function loadScene(nextScene = activeScene, undo) {
+async function loadScene(nextScene = activeScene, undo, {quiet = false} = {}) {
   // Ignore evidence while NB replaces the apparatus or restores a checkpoint.
   stopObservingScene();
   lastActionCheckpoint = undo ?? null;
@@ -309,10 +309,12 @@ async function loadScene(nextScene = activeScene, undo) {
   sceneError = false;
   const cover = document.querySelector("#lab-cover");
   const status = document.querySelector(".lumen-scene-status");
-  cover.hidden = false;
+  cover.hidden = quiet;
   status.hidden = true;
-  document.querySelector("#lab-cover-title").textContent = "正在布置实验台";
-  document.querySelector("#lab-cover-text").textContent = "";
+  if (!quiet) {
+    document.querySelector("#lab-cover-title").textContent = "正在布置实验台";
+    document.querySelector("#lab-cover-text").textContent = "";
+  }
   render();
   try {
     if (!lesson) {
@@ -519,7 +521,7 @@ warning.addEventListener("click", event => {
   warning.hidden = true;
   if (action === "undo" && undo) {
     firstAttemptEvidence = new Map(undo.evidence);
-    void loadScene(activeScene, undo);
+    void loadScene(activeScene, undo, {quiet: true});
   } else {
     render();
   }
@@ -534,7 +536,7 @@ guidedWarning.querySelector("#guided-undo").addEventListener("click", () => {
     return;
   }
   firstAttemptEvidence = new Map(undo.evidence);
-  void loadScene(activeScene, undo);
+  void loadScene(activeScene, undo, {quiet: true});
 });
 end.addEventListener("click", async () => {
   if (await confirmAction("结束本轮实验", "结束后将查看本轮的实验记录。", "结束实验")) finishRun();
