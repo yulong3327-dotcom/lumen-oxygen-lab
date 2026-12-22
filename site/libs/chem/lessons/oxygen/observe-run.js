@@ -1,5 +1,5 @@
-import {flameBelow, heatingPoints, runtime, liftOf, seatBurnerOnLift} from "./nb.js?v=guided-layout-28";
-import {steps} from "./steps.js?v=guided-layout-28";
+import {flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-29";
+import {steps} from "./steps.js?v=guided-layout-29";
 
 export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resume} = {}) {
   const oxygenRich = .65;
@@ -9,7 +9,6 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
   const completed = new Set(resume?.completed ?? []);
   const burnersSeen = new WeakMap();
   const usedBurners = new WeakSet();
-  const preheatHomes = new WeakMap();
   const preheatSides = new WeakMap();
   const solidsSeen = new WeakMap();
   const reagentAdded = new WeakSet();
@@ -30,10 +29,8 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
   let previousVessel = null;
   let previousWet = false;
   let observed = false;
-  let activeBurner = null;
-  let activeBurnerPointer = null;
-  let activePreheatRail = false;
-  let activePreheatStartX = 0;
+  let swing = null;
+  let returning = null;
 
   function report(id, result, details = {}) {
     if (stepId && id !== stepId) return;
@@ -88,54 +85,58 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
     return null;
   }
 
-  function restoreBurnerHome(burner, home) {
-    if (!home?.parent || home.parent.destroyed) return;
-    if (burner.parent !== home.parent) home.parent.addChild(burner);
-    burner.position.set(home.x, home.y);
-    burner.rotation = home.rotation;
+  const intercept = event => {
+    if (event.cancelable) event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+
+  function moveBurner(event) {
+    if (event.pointerId !== swing?.pointerId) return;
+    intercept(event);
+    const {burner, canvas, main, startX, x, sides} = swing;
+    const width = canvas.getBoundingClientRect().width;
+    if (!width || !burner.parent) return;
+    const delta = event.clientX - startX;
+    const dx = Math.max(-48, Math.min(48, delta)) * main.W / width;
+    const origin = burner.parent.toLocal({x: 0, y: 0});
+    const displaced = burner.parent.toLocal({x: dx, y: 0});
+    burner.x = x + displaced.x - origin.x;
+    if (delta <= -18) sides.left = true;
+    if (delta >= 18) sides.right = true;
   }
 
-  function preheatRailRadius(main) {
-    const width = main?.canvas?.getBoundingClientRect().width;
-    return width && main.viewStack.scale.x
-      ? 48 * main.W / width / main.viewStack.scale.x
-      : 30;
-  }
-
-  function constrainPreheatRail(burner, home, main) {
-    if (!home?.parent || !burner.parent || !main) return false;
-    const origin = burner.parent === home.parent ? home : burner.parent.toLocal(home.global);
-    const delta = burner.x - origin.x;
-    const limit = preheatRailRadius(main);
-    burner.x = origin.x + Math.max(-limit, Math.min(limit, delta));
-    burner.y = origin.y;
-    burner.rotation = home.rotation;
-    return Math.abs(delta) >= limit * .78;
-  }
-
-  function recordPreheatEndpoint(event) {
-    if (event.pointerId !== activeBurnerPointer || !activePreheatRail || !activeBurner) return;
-    const main = runtime()?.main;
-    const rect = main?.canvas?.getBoundingClientRect();
-    if (!rect?.width) return;
-    const delta = event.clientX - activePreheatStartX;
-    const threshold = 18;
-    const sides = preheatSides.get(activeBurner);
-    if (!sides) return;
-    if (delta <= -threshold) sides.left = true;
-    if (delta >= threshold) sides.right = true;
-  }
-
-  function moveOnPreheatRail(event) {
-    recordPreheatEndpoint(event);
-    if (event.pointerId !== activeBurnerPointer || !activePreheatRail || !activeBurner) return;
-    requestAnimationFrame(() => {
-      if (event.pointerId !== activeBurnerPointer || !activePreheatRail || !activeBurner) return;
-      const main = runtime()?.main;
-      if (main && pointers.has(event.pointerId)) {
-        constrainPreheatRail(activeBurner, preheatHomes.get(activeBurner), main);
+  function returnBurner(complete) {
+    const motion = swing;
+    swing = null;
+    const {burner, x} = motion;
+    if (burner.destroyed || !burner.parent) return;
+    const finish = () => {
+      returning = null;
+      delete burner.lumenPreheatReturning;
+      if (!observing || burner.destroyed) return;
+      burner.x = x;
+      if (complete && burner.isBurning && motion.sides.left && motion.sides.right) {
+        preheatedBurners.add(burner);
       }
-    });
+      read();
+    };
+    if (Math.abs(burner.x - x) < .01) {
+      finish();
+      return;
+    }
+    const start = burner.x;
+    let lastTime = performance.now();
+    let elapsed = 0;
+    burner.lumenPreheatReturning = true;
+    const tick = now => {
+      elapsed += Math.max(0, Math.min(50, now - lastTime));
+      lastTime = now;
+      const progress = Math.min(1, elapsed / 220);
+      burner.x = x + (start - x) * (1 - progress) ** 2;
+      if (progress === 1) finish();
+      else returning.frame = requestAnimationFrame(tick);
+    };
+    returning = {burner, frame: requestAnimationFrame(tick)};
   }
 
   function read() {
@@ -227,10 +228,6 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
     if (!warm.length) {
       priorTemperature = temperature;
       priorOxygen = source;
-    }
-    if (activeBurner && activeBurnerPointer !== null && pointers.has(activeBurnerPointer) &&
-        activePreheatRail && secured && activeBurner.isBurning) {
-      constrainPreheatRail(activeBurner, preheatHomes.get(activeBurner), main);
     }
     const warming = temperature !== null && priorTemperature !== null && temperature - priorTemperature > .15;
     const oxygenReleased = priorOxygen !== null && source - priorOxygen > .015;
@@ -343,84 +340,52 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
   }
 
   const down = event => {
-    if (!(event.target instanceof HTMLCanvasElement)) return;
-    pointers.add(event.pointerId);
     const main = runtime()?.main;
-    activeBurner = main ? burnerUnderPointer(main, event) : null;
-    activeBurnerPointer = activeBurner ? event.pointerId : null;
-    activePreheatStartX = event.clientX;
-    activePreheatRail = false;
-    if (activeBurner) {
-      preheatHomes.set(activeBurner, {
-        parent: activeBurner.parent,
-        x: activeBurner.x,
-        y: activeBurner.y,
-        rotation: activeBurner.rotation,
-        global: activeBurner.toGlobal({x: 0, y: 0}),
-        platform: liftOf(activeBurner),
-      });
-      if (mode === "guided" && activeBurner.isBurning && !preheatedBurners.has(activeBurner) && main) {
-        const objects = main.viewStack.eqChildren;
-        const tube = objects.find(item => item.name === "BigTestTube" || item.name === "SmallTestTube");
-        const outlet = objects.find(item =>
-          (item.name === "GasTailGlassCatheter" || item.name === "GasTailGlassCatheter120") && pipeConnects(tube, item));
-        const setup = readyToHeat(tube, outlet);
-        const charged = (tube?.medicineData?.solidAry?.KMnO4?.getMol?.() ?? 0) > 1e-8;
-        const scale = main.viewStack.scale.x;
-        const target = tube && heatingPoints(tube).reagent;
-        activePreheatRail = charged && setup.clamped && setup.downward && setup.cotton && setup.sealed &&
-          target && flameBelow(activeBurner.getLightOnPoint(), target, scale, 72, 46);
-        if (activePreheatRail && !preheatSides.has(activeBurner)) preheatSides.set(activeBurner, {left: false, right: false});
-      }
-    }
+    if (event.target !== main?.canvas || event.button !== 0) return;
+    pointers.add(event.pointerId);
+    if (mode !== "guided" || swing || returning) return;
+    const burner = burnerUnderPointer(main, event);
+    if (!burner?.isBurning || preheatedBurners.has(burner)) return;
+    const objects = main.viewStack.eqChildren;
+    const tube = objects.find(item => item.name === "BigTestTube" || item.name === "SmallTestTube");
+    const outlet = objects.find(item =>
+      (item.name === "GasTailGlassCatheter" || item.name === "GasTailGlassCatheter120") && pipeConnects(tube, item));
+    const setup = readyToHeat(tube, outlet);
+    const charged = (tube?.medicineData?.solidAry?.KMnO4?.getMol?.() ?? 0) > 1e-8;
+    const target = tube && heatingPoints(tube).reagent;
+    if (!charged || !setup.clamped || !setup.downward || !setup.cotton || !setup.sealed ||
+        !target || !flameBelow(burner.getLightOnPoint(), target, main.viewStack.scale.x, 72, 46)) return;
+    const sides = preheatSides.get(burner) ?? {left: false, right: false};
+    preheatSides.set(burner, sides);
+    // Leave the burner attached to the lift so the general equipment drag cannot move it too.
+    swing = {burner, sides, main, canvas: main.canvas, pointerId: event.pointerId,
+      x: burner.x, startX: event.clientX};
+    main.canvas.setPointerCapture(event.pointerId);
+    intercept(event);
+  };
+  const nativeStart = event => {
+    if (swing && event.target === swing.canvas) intercept(event);
   };
   const up = event => {
     pointers.delete(event.pointerId);
-    if (event.pointerId === activeBurnerPointer && activeBurner) {
-      const home = preheatHomes.get(activeBurner);
-      const burner = activeBurner;
-      const main = runtime()?.main;
-      const railDrag = activePreheatRail;
-      if (railDrag) recordPreheatEndpoint(event);
-      if (railDrag) constrainPreheatRail(burner, home, main);
-      const sides = preheatSides.get(burner);
-      if (railDrag && burner.isBurning && sides?.left && sides?.right) {
-        preheatedBurners.add(burner);
-      }
-      activeBurner = null;
-      activeBurnerPointer = null;
-      activePreheatRail = false;
-      activePreheatStartX = 0;
-      if (mode === "guided" && railDrag) {
-        setTimeout(() => {
-          if (!observing || burner.destroyed) return;
-          if (preheatedBurners.has(burner) && home.platform) seatBurnerOnLift(burner, home.platform);
-          else restoreBurnerHome(burner, home);
-          read();
-        }, 0);
-      } else {
-        read();
-      }
-    }
+    if (event.pointerId !== swing?.pointerId) return;
+    moveBurner(event);
+    returnBurner(true);
   };
   const cancel = event => {
     pointers.delete(event.pointerId);
-    if (event.pointerId === activeBurnerPointer && activeBurner) {
-      const burner = activeBurner;
-      const home = preheatHomes.get(burner);
-      const railDrag = activePreheatRail;
-      activeBurner = null;
-      activeBurnerPointer = null;
-      activePreheatRail = false;
-      activePreheatStartX = 0;
-      if (mode === "guided" && railDrag) {
-        setTimeout(() => restoreBurnerHome(burner, home), 0);
-      }
-    }
+    if (event.pointerId !== swing?.pointerId) return;
+    intercept(event);
+    returnBurner(false);
   };
-  const clear = () => pointers.clear();
+  const clear = () => {
+    pointers.clear();
+    if (swing) returnBurner(false);
+  };
   window.addEventListener("pointerdown", down, true);
-  window.addEventListener("pointermove", moveOnPreheatRail, true);
+  window.addEventListener("touchstart", nativeStart, {capture: true, passive: false});
+  window.addEventListener("mousedown", nativeStart, true);
+  window.addEventListener("pointermove", moveBurner, true);
   window.addEventListener("pointerup", up, true);
   window.addEventListener("pointercancel", cancel, true);
   window.addEventListener("blur", clear);
@@ -429,8 +394,14 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
   return () => {
     observing = false;
     clearInterval(timer);
+    if (returning) {
+      cancelAnimationFrame(returning.frame);
+      delete returning.burner.lumenPreheatReturning;
+    }
     window.removeEventListener("pointerdown", down, true);
-    window.removeEventListener("pointermove", moveOnPreheatRail, true);
+    window.removeEventListener("touchstart", nativeStart, true);
+    window.removeEventListener("mousedown", nativeStart, true);
+    window.removeEventListener("pointermove", moveBurner, true);
     window.removeEventListener("pointerup", up, true);
     window.removeEventListener("pointercancel", cancel, true);
     window.removeEventListener("blur", clear);

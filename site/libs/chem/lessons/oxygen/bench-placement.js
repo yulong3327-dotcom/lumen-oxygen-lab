@@ -1,16 +1,5 @@
 const roundBody = /(?:Beaker|Flask|Bottle|Cylinder)(?:\d+ml)?$|^Base(?:Solid|Liquid|Gas)/i;
 const linkParts = /Catheter|RubberPlug|^IronClamp$/;
-const guidedContacts = new WeakMap();
-
-export function allowGuidedContact(item) {
-  guidedContacts.set(item, performance.now() + 500);
-}
-
-export function consumeGuidedContact(item) {
-  const until = guidedContacts.get(item);
-  guidedContacts.delete(item);
-  return until > performance.now();
-}
 
 export function benchFootprint(item) {
   if (item.name === "IronSupport") {

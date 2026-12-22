@@ -1,6 +1,5 @@
-import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge} from "./nb.js?v=guided-layout-28";
-import {render} from "./guide-ui.js?v=guided-layout-28";
-import {allowGuidedContact} from "./bench-placement.js?v=1";
+import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge} from "./nb.js?v=guided-layout-29";
+import {render} from "./guide-ui.js?v=guided-layout-29";
 
 const contactCues = new Set(["wrap-towel", "take-powder", "fill-paper", "add-powder", "insert-paper",
   "add-cotton", "clamp-tube", "cover-bottle", "light-stick", "move-match", "test-oxygen"]);
@@ -25,15 +24,16 @@ function hitPoint(main, item, preferred = center(item)) {
   if (!item || !preferred) return null;
   const interaction = main.renderer?.plugins?.interaction;
   if (!interaction) return preferred;
+  const surface = canvas();
+  const rect = surface?.getBoundingClientRect();
+  const area = zone.getBoundingClientRect();
+  if (!rect?.width || !rect.height) return null;
   function hits(candidate) {
     if (!candidate) return false;
-    const rect = canvas()?.getBoundingClientRect();
-    const area = zone.getBoundingClientRect();
-    if (!rect?.width || !rect.height) return false;
     const x = rect.left + candidate.x * rect.width / main.W;
     const y = rect.top + candidate.y * rect.height / main.H;
     if (x < area.left || x > area.right || y < area.top || y > area.bottom ||
-        document.elementFromPoint(x, y) !== canvas()) return false;
+        document.elementFromPoint(x, y) !== surface) return false;
     let hit = interaction.hitTest(new window.PIXI.Point(candidate.x, candidate.y), main);
     while (hit && hit !== main) {
       if (hit === item) return true;
@@ -288,6 +288,7 @@ function heatCue(main, {burner, platform, tube}, sample, scale) {
   if (!platform) return wait("find-lift", "请准备升降台");
   const points = heatingPoints(tube);
   if (sample.preheated) return null;
+  if (burner.lumenPreheatReturning) return wait("return-burner", "酒精灯正在回到升降台");
   // Keep the final heating position aligned while the learner adjusts only height.
   const localWick = burner.toLocal(burner.getLightOnPoint());
   const seatedWick = () => platform.topUp.toGlobal({x: 9 + localWick.x, y: -70 + localWick.y});
@@ -539,7 +540,6 @@ export function start({scene, evidence, revealBench}) {
     const distance = Math.hypot(event.clientX - cue.to.x, event.clientY - cue.to.y);
     if (distance > 72 || drag.item.destroyed || !drag.item.parent) return;
     if (touchedTabletopEdge(drag.item) && !contactCues.has(cue.id)) return;
-    if (contactCues.has(cue.id)) allowGuidedContact(drag.item);
     const rect = canvas().getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const main = window.chemicalMain;
