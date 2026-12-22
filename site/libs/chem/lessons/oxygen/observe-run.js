@@ -1,6 +1,6 @@
-import {bottleOnTabletop, consumeMatch, heatingPoints, runtime} from "./nb.js?v=guided-layout-53";
-import {flameBelow} from "./heating-geometry.js?v=guided-layout-53";
-import {collectionReminder, steps} from "./steps.js?v=guided-layout-53";
+import {bottleOnTabletop, consumeMatch, heatingPoints, runtime} from "./nb.js?v=guided-layout-54";
+import {flameBelow} from "./heating-geometry.js?v=guided-layout-54";
+import {collectionReminder, steps} from "./steps.js?v=guided-layout-54";
 
 export function observeRun(onEvidence, onSample, {
   mode: initialMode = "guided", currentMode, stepId, resume,
@@ -28,6 +28,7 @@ export function observeRun(onEvidence, onSample, {
   let priorTemperature = null;
   let checkedForLeaks = null;
   let loadedWithPaper = resume?.operations?.includes("load-insert-paper") ?? false;
+  let waitingForLeakBubbles = null;
   let bubbleUntil = 0;
   let previousClamp = null;
   let previousVessel = null;
@@ -165,7 +166,8 @@ export function observeRun(onEvidence, onSample, {
     const outlet = outlets.find(item => pipeConnects(tube, item)) ?? outlets[0];
     const flumeOutlet = outlet && isFlume(outlet.currentContainer) && inWater(outlet) ? outlet : null;
     const wetOutlet = outlet && (inWater(outlet) || isBottle(outlet.currentContainer)) ? outlet : null;
-    const towel = objects.find(item => item.name === "HotTowel" && item.currentContainer === tube && item.canHeat);
+    const towelAttached = tube && objects.find(item => item.name === "HotTowel" && item.currentContainer === tube);
+    const towel = towelAttached?.canHeat ? towelAttached : null;
     const warm = burners.filter(item => item.isBurning);
     const scale = main.viewStack.scale.x;
     const targets = tube && heatingPoints(tube);
@@ -197,13 +199,16 @@ export function observeRun(onEvidence, onSample, {
       }
     }
 
-    const testingSeal = towel && flumeOutlet && placement.sealed && !warm.length;
+    const checkingSeal = towelAttached && flumeOutlet && placement.sealed && !warm.length;
+    const testingSeal = towel && checkingSeal;
+    if (checkingSeal) waitingForLeakBubbles ??= now;
+    else waitingForLeakBubbles = null;
     if (testingSeal && gasFlow && checkedForLeaks !== outlet) {
       checkedForLeaks = outlet;
       bubbleUntil = now + 1800;
     }
     const showingBubbles = testingSeal && (gasFlow || now < bubbleUntil);
-    if (released && checkedForLeaks === outlet && !towel && isDry(outlet)) {
+    if (released && checkedForLeaks === outlet && !towelAttached && isDry(outlet)) {
       pass("leak", {observedBubbles: true, returnedToBench: true});
     }
 
@@ -250,11 +255,12 @@ export function observeRun(onEvidence, onSample, {
     if (released) {
       const currentSetup = {towel: Boolean(towel), flume: Boolean(flumeOutlet), sealed: placement.sealed, secured};
       if (previousSetup) {
-        if (!completed.has("leak") && previousSetup.sealed && !currentSetup.sealed && checkedForLeaks !== outlet) {
+        const diagnoseLeakOrder = getMode() === "free" && !completed.has("leak");
+        if (diagnoseLeakOrder && previousSetup.sealed && !currentSetup.sealed && checkedForLeaks !== outlet) {
           error("leak", "opened-before-leak-test", "还没有完成气密性检查。试管口应先保持密封，把导管口浸入水槽再用热毛巾捂住试管。");
-        } else if (!completed.has("leak") && !previousSetup.towel && currentSetup.towel && !currentSetup.flume) {
+        } else if (diagnoseLeakOrder && !previousSetup.towel && currentSetup.towel && !currentSetup.flume) {
           error("leak", "warmed-before-immersion", "导管口还没有浸入水槽。先把导管口放入水，再用热毛巾捂住试管，才能观察气泡。");
-        } else if (!completed.has("leak") && previousSetup.flume && isDry(outlet) && checkedForLeaks !== outlet) {
+        } else if (diagnoseLeakOrder && previousSetup.flume && isDry(outlet) && checkedForLeaks !== outlet) {
           error("leak", "removed-before-bubbles", "还没有观察到气泡。请先完成气密性检查，再移出导管。");
         } else if (completed.has("secure") && previousSetup.secured && !secured) {
           error("secure", "disturbed-assembly", "试管或气路的位置发生了变化。请保持试管夹紧、管口略向下，胶塞和导管连接完好。");
@@ -418,7 +424,6 @@ export function observeRun(onEvidence, onSample, {
     if (released) {
       const done = (id, confirmed) => { if (confirmed) operations.push(id); };
       const leakTested = Boolean(outlet && checkedForLeaks === outlet);
-      const towelAttached = tube && objects.some(item => item.name === "HotTowel" && item.currentContainer === tube);
       if (!completed.has("heat")) {
         done("check-immerse", (flumeOutlet && placement.sealed) || leakTested);
         done("check-bubbles", leakTested);
@@ -475,6 +480,8 @@ export function observeRun(onEvidence, onSample, {
       operations,
       leakObserved: checkedForLeaks === outlet && Boolean(outlet) && now >= bubbleUntil,
       leakBubbles: Boolean(showingBubbles),
+      retryLeakTowel: waitingForLeakBubbles !== null && checkedForLeaks !== outlet &&
+        now - waitingForLeakBubbles >= 4500,
       preheated,
       purged: purgedOutlet === outlet && Boolean(outlet),
       loaded: charged,

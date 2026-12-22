@@ -1,9 +1,9 @@
-import {heatingPoints, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge, bottleOnTabletop, reagentCapPending} from "./nb.js?v=guided-layout-53";
-import {flameAlignment, flameCoreRise, flameBelow} from "./heating-geometry.js?v=guided-layout-53";
-import {render} from "./guide-ui.js?v=guided-layout-53";
+import {heatingPoints, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge, bottleOnTabletop, reagentCapPending} from "./nb.js?v=guided-layout-54";
+import {flameAlignment, flameCoreRise, flameBelow} from "./heating-geometry.js?v=guided-layout-54";
+import {render} from "./guide-ui.js?v=guided-layout-54";
 import {createHintCycle} from "./hint-cycle.js?v=2";
-import {collectionReminder, steps} from "./steps.js?v=guided-layout-53";
-import {interactionChanged, interactionState, lockedEquipment} from "./guided-interaction.js?v=guided-layout-53";
+import {collectionReminder, steps} from "./steps.js?v=guided-layout-54";
+import {interactionChanged, interactionState, interactionWithinStep, lockedEquipment} from "./guided-interaction.js?v=guided-layout-54";
 
 const contactCues = new Set(["wrap-towel", "take-powder", "fill-paper", "add-powder", "insert-paper",
   "add-cotton", "clamp-tube", "cover-bottle", "light-burner-with-match"]);
@@ -134,6 +134,10 @@ function leakCue(main, items, sample, scale) {
   }
   if (items.plug && !tubeHasPlug(tube, items.plug)) return plugCue(main, items);
   if (!wet(outlet.currentContainer)) return immerseCue(main, items, "leak-water", "把导管口浸入水槽");
+  if (towel?.currentContainer === tube && sample.retryLeakTowel) {
+    return drag("retry-leak-towel", "暂未看到气泡，先移开热毛巾，再重新捂住试管试一次",
+      ...remove(main, towel, center(towel), 310 * scale, 15 * scale));
+  }
   if (towel?.currentContainer === tube) return wait("leak-bubbles",
     sample.leakBubbles ? "导管口正在冒泡，观察气泡从水中升起" : "观察导管口是否冒出气泡");
   return drag("wrap-towel", "用热毛巾捂住试管，观察导管口",
@@ -597,10 +601,12 @@ export function start({scene, evidence, revealBench, independent = false, showIm
   function inspectAction(main, now, final = false) {
     const action = checkingAction;
     if (!action) return false;
-    const changed = interactionChanged(action.before, interactionState(main, action.ignore));
+    const after = interactionState(main, action.ignore);
+    const changed = interactionChanged(action.before, after);
     if (!changed && now < action.until && !final) return false;
     const cue = activeCue(main, scene, sample, evidence);
-    if (changed && actionSucceeded(main, action, cue)) {
+    if (changed && (actionSucceeded(main, action, cue) ||
+        interactionWithinStep(action.step, action.before, after))) {
       checkingAction = null;
       return false;
     }
@@ -715,7 +721,7 @@ export function start({scene, evidence, revealBench, independent = false, showIm
         animated.add(items.tube);
       }
       const ignore = {caps, animated};
-      attemptedAction = {pointer: event.pointerId, cue: action, recognized,
+      attemptedAction = {pointer: event.pointerId, cue: action, recognized, step,
         before: interactionState(main, ignore), rotation: rotationFor(main, action), ignore,
       };
     }

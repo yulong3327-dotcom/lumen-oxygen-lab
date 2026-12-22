@@ -3,17 +3,24 @@ const number = value => Number.isFinite(value) ? Math.round(value * 100) : null;
 
 const tube = ["BigTestTube", "SmallTestTube"];
 const outlet = ["GasTailGlassCatheter", "GasTailGlassCatheter120"];
+const connection = /^(?:[A-Za-z]*RubberPlug(?:Big|Small|Huge)|RubberCatheter|RotateGlassCatheter)$/;
 const stand = ["IronSupport", "IronClamp", ...tube];
 const heater = ["ElevatorPlatform", "AlcoholBurner"];
 const collector = ["Flume", "GasCollectingBottle", "GlassSheet", ...outlet];
 const protectedByStep = {
+  heat: stand,
+  collect: [...stand, ...heater],
+  withdraw: [...stand, ...heater, "Flume", "GasCollectingBottle", "GlassSheet"],
+  stop: [...stand, "ElevatorPlatform", ...collector],
+};
+const operationsByStep = {
   leak: [...tube, ...outlet, "Flume", "HotTowel"],
-  load: [...tube, "PaperChannel", "LabSpoon", "Cotton"],
+  load: [...tube, "PaperChannel", "LabSpoon", "Cotton", "PermanganateBottle"],
   secure: stand,
-  heat: [...stand, ...heater],
-  collect: [...stand, ...heater, ...collector],
-  withdraw: [...stand, ...heater, ...collector],
-  stop: [...stand, ...heater, ...collector],
+  heat: [...heater, "Match", "MatchStick"],
+  collect: collector,
+  withdraw: outlet,
+  stop: ["AlcoholBurner"],
 };
 const equipmentLabels = {
   IronSupport: "铁架台", IronClamp: "铁夹", BigTestTube: "试管", SmallTestTube: "试管",
@@ -48,8 +55,9 @@ export function interactionState(main, {caps = new Set(), animated = new Set()} 
   for (const item of main.viewStack.eqChildren) {
     if (item.destroyed || !item.parent || animated.has(item)) continue;
     const id = item.getUUID();
-    if (item.name === "MatchStick") {
-      state.set(id, {match: true});
+    const kind = item.medConfData?.chemical === "KMnO4" ? "PermanganateBottle" : item.name;
+    if (kind === "MatchStick") {
+      state.set(id, {kind, match: true});
       continue;
     }
     const cap = item.head;
@@ -76,17 +84,30 @@ export function interactionState(main, {caps = new Set(), animated = new Set()} 
       item.name === "IronClamp" ? number(item.clamp?.rotation) : null,
       item.rotateSpriteIcon ? number(item.rotation) : null,
     ];
-    state.set(id, {values: JSON.stringify(values)});
+    state.set(id, {kind, values: JSON.stringify(values)});
   }
   return state;
 }
 
-export function interactionChanged(before, after) {
+function changedEquipment(before, after) {
+  const changes = new Set();
   for (const [id, value] of before) {
-    if (!value.match && after.get(id)?.values !== value.values) return true;
+    if (!value.match && after.get(id)?.values !== value.values) changes.add(value.kind);
   }
-  for (const id of after.keys()) {
-    if (!before.has(id)) return true;
+  for (const [id, value] of after) {
+    if (!before.has(id)) changes.add(value.kind);
   }
-  return false;
+  return changes;
+}
+
+export function interactionChanged(before, after) {
+  return changedEquipment(before, after).size > 0;
+}
+
+export function interactionWithinStep(step, before, after) {
+  const allowed = operationsByStep[step];
+  if (!allowed) return false;
+  return [...changedEquipment(before, after)].every(kind =>
+    allowed.includes(kind) ||
+    (["leak", "load", "secure"].includes(step) && connection.test(kind)));
 }
