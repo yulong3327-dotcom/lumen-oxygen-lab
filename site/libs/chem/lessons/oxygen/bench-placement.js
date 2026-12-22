@@ -1,5 +1,4 @@
 const roundBody = /(?:Beaker|Flask|Bottle|Cylinder)(?:\d+ml)?$|^Base(?:Solid|Liquid|Gas)/i;
-const linkParts = /Catheter|RubberPlug|^IronClamp$/;
 
 export function benchFootprint(item) {
   if (item.name === "IronSupport") {
@@ -17,9 +16,7 @@ export function benchContact(item, body) {
 }
 
 export function usesTabletop(item, layer) {
-  return item.parent === layer && item.isEquipment && !linkParts.test(item.name) &&
-    !item.currentContainer && !(item.currentHitObj?.isEquipment && item.currentHitObj !== layer) &&
-    !item.ifPlugIn && !item.lumenLoading && !item.getMedicineFrom;
+  return needsTabletopSupport(item, layer);
 }
 
 export function needsTabletopSupport(item, layer) {
@@ -49,6 +46,11 @@ export function placementOwner(item, layer) {
     if (part.parent === layer) return part;
   }
   return null;
+}
+
+export function isOwnHose(item, owner, layer) {
+  return Boolean(item.ropeRubber && [item.leftHead, item.rightHead].some(end =>
+    end?.equipment && placementOwner(end.equipment, layer) === owner));
 }
 
 export function strokeBodies(points, radius) {
@@ -82,22 +84,25 @@ function catheterBodies(item) {
 }
 
 export function placementBodies(item) {
-  if (item.destroyed || !item.visible || !item.isEquipment) return [];
+  if (item.destroyed || !item.visible || item.alpha === 0 || item.name === "MatchStick" ||
+      (!item.isEquipment && item.name !== "head")) return [];
   if (/Catheter/.test(item.name)) return catheterBodies(item);
-  const measure = part => part?.visible && part.allowGetBounds !== false ? part.getBounds() : null;
+  const measure = part => part?.visible && part.alpha !== 0 && part.allowGetBounds !== false ? part.getBounds() : null;
   const valid = box => box && box.width > 0 && box.height > 0;
   const total = item.getBounds();
   if (!valid(total)) return [];
   let parts;
   if (item.name === "IronSupport") {
     parts = [benchFootprint(item), ...(item.bg?.children ?? [])
-      .filter(part => part !== item.bg.plate && part !== item.bg.plateCenter).map(measure)];
+      .filter(part => !part.isEquipment && part !== item.bg.plate && part !== item.bg.plateCenter).map(measure)];
   } else if (item.name === "ElevatorPlatform") {
-    parts = [benchContact(item, total), measure(item.topDown),
-      ...(item.topUp?.children ?? []).filter(part => !part.isEquipment).map(measure),
+    parts = [measure(item.bottomDown), measure(item.topDown),
+      ...(item.topUp?.children ?? []).filter(part => !part.isEquipment && part !== item.lumenBaseGrip).map(measure),
       ...[item.axle1, item.axle2, item.axle3, item.axle4].map(measure)];
   } else if (item.name === "Cotton") {
     parts = [benchContact(item, total)];
+  } else if (item.name === "PaperChannel") {
+    parts = [measure(item.bg), item.medicineAmount > 0 ? measure(item.medicine) : null];
   } else {
     // Use the visible body where it is part of the instrument. Some assets
     // keep their source artwork detached and draw a different sprite.
@@ -105,7 +110,9 @@ export function placementBodies(item) {
     parts = [valid(body) ? body : total];
   }
   const bodies = parts.filter(valid);
-  return (bodies.length ? bodies : [total]).map(box => inset(box, .06));
+  // The metal shaft, paper edges and shallow glass pane are visible all the
+  // way to their bounds. Insetting their boxes hid partial overlaps.
+  return bodies.length ? bodies : [total];
 }
 
 function inset(box, fraction) {
@@ -141,7 +148,7 @@ export function limitPlacement(limits, x = 0, y = 0) {
   return {x: clamp(x, limits.minX, limits.maxX), y: clamp(y, limits.minY, limits.maxY)};
 }
 
-export function findRestingPlacement(body, blockers, limits, gap, origin) {
+export function findRestingPlacement(body, blockers, limits, gap, origin, maxNudge = Infinity) {
   const bodies = Array.isArray(body) ? body : [body];
   const desired = limitPlacement(limits);
   const clear = ({x, y}) => !bodies.some(part => {
@@ -150,27 +157,51 @@ export function findRestingPlacement(body, blockers, limits, gap, origin) {
   });
   if (clear(desired)) return desired;
 
-  // The nearest open slot can lie beside one instrument and in front of another.
+  // Each pair creates a rectangle of disallowed offsets. At each possible x,
+  // find the nearest y outside those rectangles without testing a full grid.
   const xs = new Set([desired.x]);
-  const ys = new Set([desired.y]);
+  const ranges = [];
   for (const part of bodies) {
     for (const box of blockers) {
-      xs.add(clamp(box.x - right(part) - gap, limits.minX, limits.maxX));
-      xs.add(clamp(right(box) - part.x + gap, limits.minX, limits.maxX));
-      ys.add(clamp(box.y - bottom(part) - gap, limits.minY, limits.maxY));
-      ys.add(clamp(bottom(box) - part.y + gap, limits.minY, limits.maxY));
+      const x1 = box.x - right(part) - gap, x2 = right(box) - part.x + gap;
+      const y1 = box.y - bottom(part) - gap, y2 = bottom(box) - part.y + gap;
+      if (x1 >= limits.maxX || x2 <= limits.minX || y1 >= limits.maxY || y2 <= limits.minY) continue;
+      ranges.push({x1, x2, y1, y2});
+      xs.add(clamp(x1, limits.minX, limits.maxX));
+      xs.add(clamp(x2, limits.minX, limits.maxX));
     }
   }
-  let nearest = origin && limitPlacement(limits, origin.x, origin.y);
-  if (nearest && !clear(nearest)) nearest = null;
-  let best = nearest ? Math.hypot(nearest.x - desired.x, nearest.y - desired.y) : Infinity;
+  ranges.sort((a, b) => a.y1 - b.y1);
+  let nearest;
+  let best = maxNudge ** 2;
+  const consider = (x, y) => {
+    if (y < limits.minY || y > limits.maxY) return;
+    const distance = (x - desired.x) ** 2 + (y - desired.y) ** 2;
+    if (distance > best || (nearest && distance === best)) return;
+    nearest = {x, y};
+    best = distance;
+  };
   for (const x of xs) {
-    for (const y of ys) {
-      const distance = Math.hypot(x - desired.x, y - desired.y);
-      if (distance >= best || !clear({x, y})) continue;
-      nearest = {x, y};
-      best = distance;
+    if ((x - desired.x) ** 2 > best) continue;
+    let lo = Infinity, hi = -Infinity;
+    for (const {x1, x2, y1, y2} of ranges) {
+      if (x <= x1 || x >= x2) continue;
+      if (y1 >= hi) {
+        if (lo < desired.y && desired.y < hi || y1 >= desired.y) break;
+        lo = y1;
+      }
+      hi = Math.max(hi, y2);
+    }
+    if (lo < desired.y && desired.y < hi) {
+      consider(x, lo);
+      consider(x, hi);
+    } else {
+      consider(x, desired.y);
     }
   }
-  return nearest;
+  if (nearest && clear(nearest)) return nearest;
+  // A slot can fit exactly even when the preferred breathing room does not.
+  if (gap) return findRestingPlacement(body, blockers, limits, 0, origin, maxNudge);
+  const last = origin && limitPlacement(limits, origin.x, origin.y);
+  return last && clear(last) ? last : undefined;
 }

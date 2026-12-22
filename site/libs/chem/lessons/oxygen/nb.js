@@ -1,15 +1,16 @@
-import {benchContact, findRestingPlacement, limitPlacement, needsTabletopSupport, placementLimits,
-  placementBodies, placementOwner, tabletopSupportY, usesTabletop} from "./bench-placement.js?v=5";
+import {setupPaperSnap} from "./paper-loading.js?v=guided-layout-52";
+import {benchContact, findRestingPlacement, isOwnHose, limitPlacement, needsTabletopSupport, placementLimits,
+  placementBodies, placementOwner, tabletopSupportY, usesTabletop} from "./bench-placement.js?v=6";
 import {lockGlassShape} from "./rigid-glass.js?v=1";
-import {liftSnapOffset} from "./heating-geometry.js?v=guided-layout-51";
+import {liftSnapOffset} from "./heating-geometry.js?v=guided-layout-52";
 
 const lessonAssets = "/libs/chem/lessons/oxygen/";
 const workbenchColor = 0xcbdcf0;
-const liftSceneVersion = "?v=guided-layout-51";
+const liftSceneVersion = "?v=guided-layout-52";
 const scenePaths = Object.freeze({
   prepared: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   equipment: `${lessonAssets}scene-equipment.json${liftSceneVersion}`,
-  display: `${lessonAssets}scene-free.json?v=guided-layout-51`,
+  display: `${lessonAssets}scene-free.json?v=guided-layout-52`,
   leak: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   load: `${lessonAssets}scene-load.json${liftSceneVersion}`,
   secure: `${lessonAssets}scene-secure.json${liftSceneVersion}`,
@@ -19,7 +20,7 @@ const scenePaths = Object.freeze({
   stop: `${lessonAssets}scene-extinguish.json${liftSceneVersion}`,
 });
 const portraitWorkbench = matchMedia("(max-width: 900px) and (orientation: portrait)");
-const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-51`;
+const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-52`;
 // Default mass for one guided scoop of potassium permanganate.
 const oxygenScoopGrams = 15;
 const liftRange = {min: .05, max: 1.05};
@@ -257,89 +258,6 @@ export async function loadScene(scene = "prepared", checkpoint, sceneUrl) {
   return snapshot();
 }
 
-function setupPaperSnap(main) {
-  const view = main.viewStack;
-  const paper = view.eqChildren.find(item => item.name === "PaperChannel");
-  if (!paper) return;
-  let loadingTube;
-  let insertion;
-  // Keep the grip stable when the powder disappears and the paper becomes a tube child.
-  const previousArea = paper.hitArea;
-  const bounds = paper.localBounds;
-  paper.hitArea = new window.PIXI.Rectangle(bounds.x, bounds.y - 10, bounds.width, bounds.height + 20);
-
-  function snap() {
-    if (main.isRestoring || !paper.isDragging || paper.parent !== view.eqLayer ||
-        paper.lumenLoading || paper.ifPlugIn || paper.hitTube || paper.moveOuted || paper.isEmpty()) return;
-    // Measure from the mouth to the loaded end, including the visible powder.
-    // Use the paper's own axes so a rotated tube or a resized view still works.
-    const canvasWidth = main.canvas.getBoundingClientRect().width;
-    const scale = Math.hypot(paper.worldTransform.a, paper.worldTransform.b) * canvasWidth / main.W;
-    if (!(scale > 0)) return;
-    const radius = Math.min(60, Math.max(26, 135 * scale)) / scale;
-    let nearest;
-    let distance = radius;
-    for (const tube of view.eqChildren) {
-      if ((tube.name !== "BigTestTube" && tube.name !== "SmallTestTube") ||
-          !tube.parent || !tube.isOpen || tube.noInteract || tube.ifExistPaper ||
-          tube.addCotton || tube.isDragging || Math.abs(tube.rotation - Math.PI / 2) > .05) continue;
-      const mouth = paper.toLocal(tube.getPutMedicinePoint());
-      const x = Math.max(0, Math.min(mouth.x, paper.medicine.x));
-      const gap = Math.hypot(mouth.x - x, mouth.y);
-      if (gap <= distance) {
-        distance = gap;
-        nearest = tube;
-      }
-    }
-    // Keep the loading animation in this lesson adaptation.
-    if (nearest) {
-      paper.lumenLoading = true;
-      loadingTube = nearest;
-      window.NBDrag.removeDrag(paper);
-      window.NBDrag.removeDrag(nearest);
-      // The learner has laid the tube flat before inserting the loaded paper.
-      {
-        nearest.updateTransform();
-        const bounds = nearest.localBounds;
-        const bottomY = bounds.y + bounds.height * .91;
-        const mouth = paper.parent.toLocal(nearest.getPutMedicinePoint());
-        const bottom = paper.parent.toLocal(nearest.toGlobal({x: 0, y: bottomY}));
-        paper.hitTube = nearest;
-        paper.ifPlugIn = true;
-        nearest.ifExistPaper = true;
-        paper.on("outTopBounds", paper.moveOutTube);
-        paper.on(window.NBDrag.event.STOP_DRAG, paper.dragEnd);
-        insertion = new window.TimelineMax()
-          .to(paper, .5, {x: mouth.x, y: mouth.y, rotation: 0})
-          .to(paper, .8, {x: bottom.x, y: bottom.y, onComplete() {
-            nearest.addChildAt(paper, 0);
-            paper.position.set(0, bottomY);
-            paper.rotation = -Math.PI / 2;
-            paper.obj = {hitObj: nearest, dragObj: paper};
-            paper.listenDrop = true;
-            window.TweenMax.to(nearest, 1.1, {rotation: 0, onComplete() {
-              paper.lumenLoading = false;
-              window.NBDrag.addDrag(paper);
-              window.NBDrag.addDrag(nearest);
-              paper.execute(window.NBCommand.CALCULATE_DRAG_RECT, {
-                hitObj: nearest, target: paper, bounds: "local", type: 0,
-              });
-            }});
-          }});
-      }
-    }
-  }
-  paper.on("dragMove", snap);
-  return () => {
-    paper.off("dragMove", snap);
-    insertion?.kill();
-    if (loadingTube) window.TweenMax.killTweensOf(loadingTube);
-    if (paper.lumenLoading) window.TweenMax.killTweensOf(paper);
-    paper.lumenLoading = false;
-    paper.hitArea = previousArea;
-  };
-}
-
 function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false) {
   const tracked = new Map();
   const trackedHoses = new Map();
@@ -398,17 +316,22 @@ function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false
     if (separate && onTable && body.width && body.height) {
       const group = [];
       const blockers = [];
-      for (const other of main.viewStack.eqChildren) {
-        const owner = placementOwner(other, layer);
-        if (!owner || (owner !== item && (!idle(owner) || !idle(other)))) continue;
-        (owner === item ? group : blockers).push(...placementBodies(other));
+      for (const equipment of main.viewStack.eqChildren) {
+        for (const other of [equipment, equipment.head]) {
+          if (!other?.parent) continue;
+          const owner = placementOwner(other, layer);
+          if (!owner || (owner !== item && (owner.isDragging || other.isDragging ||
+              isOwnHose(other, item, layer) || placementOwner(other.currentContainer, layer) === item))) continue;
+          (owner === item ? group : blockers).push(...placementBodies(other));
+        }
       }
       const last = home && layer.toGlobal(home);
       const clear = findRestingPlacement(group.length ? group : [contact], blockers, limits, 3 * scaleY,
-        last && {x: last.x - origin.x, y: last.y - origin.y});
+        last && {x: last.x - origin.x, y: last.y - origin.y}, last ? 76 * scaleY : Infinity);
       if (clear) {
         if (feedback && Math.hypot(clear.x - shift.x, clear.y - shift.y) > 2 * scaleY) {
-          hint("overlap", "已将器材放到旁边的空位");
+          const returned = last && Math.hypot(origin.x + clear.x - last.x, origin.y + clear.y - last.y) < 1;
+          hint("overlap", returned ? "附近没有空位，器材已放回原处" : "已将器材放到旁边的空位");
         }
         shift = clear;
       } else if (last) {
@@ -422,12 +345,13 @@ function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false
   }
 
   function settle(item, entry, separate, home, feedback) {
-    cancelAnimationFrame(entry.frame);
-    const deadline = performance.now() + 850;
+    clearTimeout(entry.timer);
+    const deadline = performance.now() + 4200;
     function check() {
+      entry.timer = 0;
       if (!active || main.isRestoring || !item.parent || item.destroyed) return;
       if (!idle(item)) {
-        if (performance.now() < deadline) entry.frame = requestAnimationFrame(check);
+        if (performance.now() < deadline) entry.timer = setTimeout(check, 60);
         return;
       }
       if (isOxygen && home && item.name === "ElevatorPlatform") {
@@ -439,7 +363,7 @@ function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false
       }
       constrain(item, {separate, home, feedback});
     }
-    entry.frame = requestAnimationFrame(check);
+    entry.timer = setTimeout(check, 0);
   }
 
   function trackHose(item) {
@@ -477,9 +401,10 @@ function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false
       }
       for (const object of [item, item.head]) {
         if (!object?.on || !object.parent || tracked.has(object)) continue;
-        const entry = {home: null, frame: 0};
+        const entry = {home: null, timer: 0, angle: object.rotation};
         entry.begin = () => {
-          cancelAnimationFrame(entry.frame);
+          clearTimeout(entry.timer);
+          entry.timer = 0;
           wallContacts.delete(object);
           entry.home = layer.toLocal(object.toGlobal({x: 0, y: 0}));
         };
@@ -504,10 +429,13 @@ function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false
     }
     for (const [object, entry] of tracked) {
       if (!object.parent || object.destroyed) {
-        cancelAnimationFrame(entry.frame);
+        clearTimeout(entry.timer);
         tracked.delete(object);
       } else if (constrainAtRest && object.parent === layer && idle(object)) {
-        constrain(object);
+        const rotated = usePlacement && object.rotateSpriteIcon && object.rotateSpriteIcon.beginRotation == null &&
+          !object.ifExistPaper && !entry.timer && Math.abs(object.rotation - entry.angle) > .001;
+        constrain(object, {separate: rotated});
+        if (rotated) entry.angle = object.rotation;
       }
     }
     initialized = true;
@@ -532,7 +460,7 @@ function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false
     delete benchZone.dataset.placementNote;
     for (const dispose of trackedHoses.values()) dispose();
     for (const [item, entry] of tracked) {
-      cancelAnimationFrame(entry.frame);
+      clearTimeout(entry.timer);
       item.off(start, entry.begin).off(move, entry.move).off(stop, entry.stop);
     }
   };
