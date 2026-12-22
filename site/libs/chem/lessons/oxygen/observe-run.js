@@ -1,5 +1,5 @@
-import {flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-36";
-import {steps} from "./steps.js?v=guided-layout-36";
+import {flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-37";
+import {steps} from "./steps.js?v=guided-layout-37";
 
 export function observeRun(onEvidence, onSample, {
   mode: initialMode = "guided", currentMode, stepId, resume,

@@ -1,4 +1,4 @@
-import {projectBottleHeight} from "./bench-bottle-perspective.js?v=bottle-photo-jar-5";
+import {projectBottleHeight} from "./bench-bottle-perspective.js?v=bottle-perspective-rotation-3";
 
 const projectedBottles = new WeakMap();
 const rimRatio = .20;

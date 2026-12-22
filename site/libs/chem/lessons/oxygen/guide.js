@@ -1,5 +1,5 @@
-import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge} from "./nb.js?v=guided-layout-36";
-import {render} from "./guide-ui.js?v=guided-layout-36";
+import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge} from "./nb.js?v=guided-layout-37";
+import {render} from "./guide-ui.js?v=guided-layout-37";
 import {createHintCycle} from "./hint-cycle.js?v=2";
 
 const contactCues = new Set(["wrap-towel", "take-powder", "fill-paper", "add-powder", "insert-paper",

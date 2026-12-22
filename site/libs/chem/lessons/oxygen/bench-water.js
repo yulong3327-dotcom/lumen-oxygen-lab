@@ -1,6 +1,6 @@
 // Visually project the liquid surface from the engine's measured fill line.
 // The engine's actual fluid geometry, volume, mixing and vessel masks stay in use.
-import {getBenchBottlePerspective, projectBottleHeight} from './bench-bottle-perspective.js?v=bottle-photo-jar-5';
+import {getBenchBottlePerspective, projectBottleHeight} from './bench-bottle-perspective.js?v=bottle-perspective-rotation-3';
 import {drawFlumeWater, hideFlumeWater} from './bench-flume-water.js?v=1';
 
 const roundVessel = /(?:Beaker|Flask|Tube|Cylinder|Burette|Bottle|Funnel|Crucible)(?:OfDivide|\d+ml|WithSideNeck|WithBalancedPressure)?$/i;

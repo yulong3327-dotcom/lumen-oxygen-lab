@@ -1,13 +1,13 @@
 import {updateBenchOverlap} from "./bench-depth-order.js?v=bench-art-4";
-import {updateBenchWater} from "./bench-water.js?v=flume-perspective-2";
-import {projectBottleGraduations} from "./bench-graduation.js?v=bottle-photo-jar-5";
+import {updateBenchWater} from "./bench-water.js?v=flume-perspective-3";
+import {projectBottleGraduations} from "./bench-graduation.js?v=bottle-perspective-rotation-3";
 import {drawBottleAttachments, drawTestTubeStopper} from "./bench-attachments.js?v=stopper-rim-5";
 import {installBenchEquipmentScale, restoreBenchEquipmentScale} from "./bench-equipment-scale.js?v=funnel-fit-3";
 import {pruneBenchFlames, updateBenchFlame} from "./bench-flame.js?v=flame-occlusion-4";
 import {installBenchLiftDepth} from "./bench-lift-depth.js?v=1";
 import {styleSolidReagentLabel} from "./bench-reagent-label.js?v=6";
 import {updateBenchBubbles} from "./bench-bubbles.js?v=bench-effects-4";
-import {getBenchBottlePerspective, updateBenchBottlePerspective} from "./bench-bottle-perspective.js?v=bottle-photo-jar-5";
+import {getBenchBottlePerspective, updateBenchBottlePerspective} from "./bench-bottle-perspective.js?v=bottle-perspective-rotation-3";
 import {updateBenchCapDepth} from "./bench-cap-depth.js?v=1";
 import {updateBenchBasinDepth} from "./bench-basin-depth.js?v=basin-glass-11";
 
