@@ -1,5 +1,5 @@
-import {heatingPoints, flameGap, tubeTilt} from "./nb.js?v=guided-layout-26";
-import {render} from "./guide-ui.js?v=guided-layout-26";
+import {heatingPoints, flameGap, tubeTilt} from "./nb.js?v=guided-layout-27";
+import {render} from "./guide-ui.js?v=guided-layout-27";
 import {allowGuidedContact} from "./bench-placement.js?v=1";
 
 const contactCues = new Set(["wrap-towel", "take-powder", "fill-paper", "add-powder", "insert-paper",

@@ -1,13 +1,14 @@
 import {benchContact, consumeGuidedContact, findRestingPlacement, limitPlacement, placementLimits,
   restingBody, usesTabletop} from "./bench-placement.js?v=1";
+import {lockGlassShape} from "./rigid-glass.js?v=1";
 
 const lessonAssets = "/libs/chem/lessons/oxygen/";
 const workbenchColor = 0xcbdcf0;
-const liftSceneVersion = "?v=guided-layout-26";
+const liftSceneVersion = "?v=guided-layout-27";
 const scenePaths = Object.freeze({
   prepared: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   equipment: `${lessonAssets}scene-equipment.json${liftSceneVersion}`,
-  display: `${lessonAssets}scene-free.json?v=guided-layout-26`,
+  display: `${lessonAssets}scene-free.json?v=guided-layout-27`,
   leak: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   load: `${lessonAssets}scene-load.json${liftSceneVersion}`,
   secure: `${lessonAssets}scene-secure.json${liftSceneVersion}`,
@@ -18,7 +19,7 @@ const scenePaths = Object.freeze({
   test: `${lessonAssets}scene-test.json${liftSceneVersion}`,
 });
 const portraitWorkbench = matchMedia("(max-width: 900px) and (orientation: portrait)");
-const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-26`;
+const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-27`;
 // Default mass for one guided scoop of potassium permanganate.
 const oxygenScoopGrams = 15;
 export const flameGap = 140;
@@ -402,6 +403,7 @@ function enforceBenchBounds(main, constrainAtRest = true) {
   function scan() {
     if (main.isRestoring) return;
     for (const item of main.viewStack.eqChildren) {
+      if (isOxygen) lockGlassShape(item);
       installBurnerLiftSeat(item);
       for (const object of [item, item.head]) {
         if (!object?.on || !object.parent || tracked.has(object)) continue;
