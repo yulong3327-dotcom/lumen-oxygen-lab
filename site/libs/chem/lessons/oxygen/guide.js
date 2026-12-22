@@ -1,9 +1,9 @@
-import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge} from "./nb.js?v=guided-layout-42";
-import {render} from "./guide-ui.js?v=guided-layout-42";
+import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge, bottleOnTabletop, reagentCapPending} from "./nb.js?v=guided-layout-46";
+import {render} from "./guide-ui.js?v=guided-layout-46";
 import {createHintCycle} from "./hint-cycle.js?v=2";
 
 const contactCues = new Set(["wrap-towel", "take-powder", "fill-paper", "add-powder", "insert-paper",
-  "add-cotton", "clamp-tube", "cover-bottle", "light-burner-with-match", "light-stick", "move-match", "test-oxygen"]);
+  "add-cotton", "clamp-tube", "cover-bottle", "light-burner-with-match"]);
 
 const zone = document.querySelector("#lumen-canvas-zone");
 const canvas = () => window.chemicalMain?.canvas;
@@ -65,7 +65,6 @@ function equipment(main) {
     outlet: find("GasTailGlassCatheter", "GasTailGlassCatheter120"),
     bottles: objects.filter(item => item.name === "GasCollectingBottle"),
     plate: find("GlassSheet"),
-    stick: find("WoodenStick"),
     match: find("Match"),
     towel: find("HotTowel"),
     plug: attached ?? plugs.find(plug => plug === tube?.outsidePlug) ?? plugs[0],
@@ -88,7 +87,6 @@ function remove(main, item, preferred, dx, dy) {
   return [from, offset(from, dx, dy), item?.getBounds?.()];
 }
 
-const gas = bottle => bottle?.getGasDensity?.("O2") ?? 0;
 const isInverted = bottle => bottle && Math.cos(bottle.rotation) < -.98;
 const wet = vessel => vessel?.name === "Flume" || vessel?.parent?.name === "Flume";
 const outletGrab = outlet => position(outlet, 12, 162);
@@ -154,21 +152,6 @@ function loadingPrerequisiteCue(main, {tube, towel, outlet}, scale) {
   return null;
 }
 
-function capReagentCue(main, chemical) {
-  const cap = chemical.head;
-  if (!cap) return wait("missing-reagent-cap", "没有找到试剂瓶瓶盖，请重置台面再试");
-  if (!cap.lumenClosing) {
-    cap.lumenClosing = true;
-    const seat = cap.parent.toLocal(position(chemical, -.8, -135.5));
-    window.TweenMax.to(cap, .65, {x: seat.x, y: seat.y, rotation: 0, onComplete() {
-      cap.updateTransform();
-      cap.emit(window.NBDrag.event.STOP_DRAG);
-      cap.lumenClosing = false;
-    }});
-  }
-  return wait("cap-reagent-auto", "取药完成，试剂瓶自动盖好");
-}
-
 function loadCue(main, items, scale) {
   const {tube, towel, outlet, plug, cotton, spoon, paper, chemical} = items;
   if (towel?.currentContainer === tube) {
@@ -193,8 +176,8 @@ function loadCue(main, items, scale) {
   if (spoon && window.TweenMax?.isTweening(spoon)) {
     return wait("moving-powder", "观察药匙里的药品");
   }
-  if (chemical?.isOpen && (spoon?.medicineAmount > 0 || paper?.medicineAmount > 0 || amount > 0)) {
-    return capReagentCue(main, chemical);
+  if (chemical?.isOpen && reagentCapPending(chemical)) {
+    return wait("cap-reagent-auto", "取药完成，试剂瓶正在自动盖好");
   }
   if (!(amount > 0)) {
     if (!paper?.ifPlugIn && Math.abs(tube.rotation - Math.PI / 2) > .05) {
@@ -345,7 +328,7 @@ function uprightBottleCue(main, bottle) {
   const dx = handle.x - pivot.x, dy = handle.y - pivot.y;
   const target = point(pivot.x + dx * Math.cos(angle) - dy * Math.sin(angle),
     pivot.y + dx * Math.sin(angle) + dy * Math.cos(angle));
-  return drag("upright-bottle", "拖动集气瓶的旋转手柄，把瓶口转到上方",
+  return drag("upright-bottle", "拖动集气瓶的旋转手柄，把瓶口转到上方，将集气瓶正放在台面上",
     hitPoint(main, dial.button, handle), target, dial.button.getBounds());
 }
 
@@ -357,7 +340,7 @@ function finishCollectionCue(main, items, sample) {
   if (outlet.currentContainer === bottle) {
     return immerseCue(main, {outlet, flume}, "clear-bottle-mouth", "集气瓶已充满氧气，把导管口移到瓶口旁，继续留在水中");
   }
-  if (!bottle.isCoverGS || plate?.parent !== bottle) {
+  if (!bottle.isCoverGS || bottle.openArea || plate?.parent !== bottle) {
     if (!plate) return wait("find-glass-sheet", "请取用玻璃片盖住集气瓶口");
     const mouth = position(bottle, 112, 30);
     return drag("cover-bottle", "用玻璃片盖严集气瓶口", ...place(main, plate, position(plate, 155, 20), mouth));
@@ -376,6 +359,13 @@ function finishCollectionCue(main, items, sample) {
   }
   if (Math.cos(bottle.rotation) < .98) return uprightBottleCue(main, bottle);
   bottle.rotateSpriteIcon?.hideButton();
+  if (!bottleOnTabletop(main, bottle)) {
+    const edge = zone.querySelector(".lumen-tabletop-edge").getBoundingClientRect().top;
+    const rect = main.canvas.getBoundingClientRect();
+    const bottom = bottle.getBounds().bottom;
+    const dy = Math.max(45 * scale, (edge + 12 - rect.top) * main.H / rect.height - bottom);
+    return drag("place-bottle-on-table", "把正立的集气瓶放到台面上", ...remove(main, bottle, center(bottle), 0, dy));
+  }
   return wait("oxygen-ready", "已得到一瓶氧气，保持玻璃片盖住瓶口");
 }
 
@@ -395,7 +385,7 @@ function collectCue(main, items, sample) {
     }
     const progress = sample.collectionProgress;
     return wait("collecting", progress == null ? "观察气体进入集气瓶，瓶内水位逐渐下降"
-      : `正在排水集气（${progress}%），待水位降至瓶口再移出导管`);
+      : `正在排水集气（${progress}%），请等水位降至瓶口，导管口保持在水中`);
   }
   const source = outletGrab(outlet);
   const tip = position(outlet.dripArea);
@@ -410,10 +400,13 @@ function collectCue(main, items, sample) {
   return drag("collect-bottle", "把导管口移入倒置的集气瓶", ...place(main, outlet, tip, mouth, source));
 }
 
-function stopCue(main, {outlet, burner}, scale, collected) {
+function stopCue(main, {outlet, burner, flume}, scale, collected) {
   if (outlet && (wet(outlet.currentContainer) || outlet.currentContainer?.name === "GasCollectingBottle" || wet(outlet.parent))) {
-    return drag("withdraw", collected ? "已得到一瓶氧气。现在把导管移出水面" : "先把导管移出水面",
+    return drag("withdraw", collected ? "集气瓶已正放在台面上。现在把导管口移出水面" : "先把导管移出水面",
       ...remove(main, outlet, outletGrab(outlet), -330 * scale, -190 * scale));
+  }
+  if (collected) {
+    return immerseCue(main, {outlet, flume}, "restore-outlet-before-withdrawal", "导管提前离开了水面。请先把导管口放回水槽，再按顺序移出水面");
   }
   if (burner?.isBurning) {
     const cap = burner.head;
@@ -424,70 +417,9 @@ function stopCue(main, {outlet, burner}, scale, collected) {
   return null;
 }
 
-function testCue(main, {bottles, plate, stick, burner, match, matchStick}, scale) {
-  const bottle = bottles.find(item => gas(item) > .4) ?? bottles[0];
-  if (!bottle || !stick) return wait("need-test-tools", "准备收集好的氧气和木条");
-  if (isInverted(bottle) || wet(bottle.currentContainer)) {
-    const plateAttached = plate?.parent === bottle;
-    if (isInverted(bottle) && !plateAttached && plate && bottle.currentContainer?.name === "Flume") {
-      const mouth = position(bottle, 112, 20);
-      return drag("cover-bottle", "把玻璃片移到瓶口盖住集气瓶", ...place(main, plate, position(plate, 155, 0), mouth, position(plate, 155, 0)));
-    }
-    if (wet(bottle.currentContainer)) {
-      return drag("lift-bottle", "将盖好的集气瓶移出水槽", ...remove(main, bottle, offset(position(bottle, 112, 190), 0, -36 * scale), 336 * scale, -410 * scale));
-    }
-    return wait("upright-bottle", "用集气瓶的旋转手柄把瓶口转向上方");
-  }
-  const sparkIndex = stick.secData?.findIndex(segment => segment.burnStatus === 0 && segment.spark?.alpha > .05) ?? -1;
-  if (sparkIndex < 0) {
-    const litIndex = stick.secData?.findIndex(segment => segment.burnStatus === 1) ?? -1;
-    if (litIndex >= 0) {
-      const from = hitPoint(main, stick, position(stick, 180, 5));
-      return {id: "blow-stick", kind: "shake", text: "按住木条快速左右晃动，熄灭明火，留下火星",
-        from, to: offset(from, 250 * scale, 0), focus: stick.getBounds()};
-    }
-    if (burner?.isBurning) {
-      const tip = position(stick, ...stickPoint(stick, 0));
-      const flame = offset(burner.getLightOnPoint(), 0, -67 * scale);
-      if (Math.hypot(tip.x - flame.x, tip.y - flame.y) < 44 * scale) {
-        return wait("warming-stick", "观察木条，等木条点燃");
-      }
-      return drag("light-stick", "把木条的一端移到火焰上，点燃木条",
-        ...place(main, stick, tip, flame, position(stick, 180, 5)));
-    }
-    if (burner) {
-      if (burner.isCovered()) {
-        return drag("uncap-for-stick", "把灯帽取下并放到酒精灯左上方，准备点燃木条", ...remove(main, burner.head, center(burner.head), -180 * scale, -115 * scale));
-      }
-      return ignitionCue(main, burner, match, matchStick);
-    }
-    if (matchStick) {
-      const tip = position(stick, ...stickPoint(stick, 0));
-      return drag("move-match", "把燃烧的火柴移到木条一端",
-        ...place(main, matchStick, matchStick.getLightOnPoint(), tip));
-    }
-    if (match?.match) return tap("light-match", "点按火柴盒取用火柴", hitPoint(main, match.match), match.match);
-    return wait("prepare-spark", "将木条点燃后熄去明火，留下火星");
-  }
-  if (burner?.isBurning) {
-    return tap("extinguish-after-stick", "木条已有火星，点按灯芯熄灯", burner.getLightOnPoint(), burner.lightOnRef);
-  }
-  if (plate?.parent === bottle) {
-    return drag("open-bottle", "把瓶口的玻璃片移开", ...remove(main, plate, position(plate, 155, 0), 350 * scale, -35 * scale));
-  }
-  const tip = position(stick, ...stickPoint(stick, sparkIndex));
-  return drag("test-oxygen", "把带火星的一端伸进集气瓶", ...place(main, stick, tip, center(bottle, .5, .42), position(stick, 180, 5)));
-}
-
-function stickPoint(stick, index) {
-  const tip = stick.getSecPoint({index}, true);
-  return [tip.x, tip.y];
-}
-
 function activeCue(main, scene, sample, evidence) {
   const items = equipment(main);
   const scale = main.viewStack.scale.x;
-  if (scene === "test") return testCue(main, items, scale);
   const isFullRun = scene === "prepared" || scene === "equipment";
   const stages = {
     leak: () => leakCue(main, items, sample, scale),

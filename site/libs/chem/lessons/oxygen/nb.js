@@ -4,11 +4,11 @@ import {lockGlassShape} from "./rigid-glass.js?v=1";
 
 const lessonAssets = "/libs/chem/lessons/oxygen/";
 const workbenchColor = 0xcbdcf0;
-const liftSceneVersion = "?v=guided-layout-42";
+const liftSceneVersion = "?v=guided-layout-46";
 const scenePaths = Object.freeze({
   prepared: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   equipment: `${lessonAssets}scene-equipment.json${liftSceneVersion}`,
-  display: `${lessonAssets}scene-free.json?v=guided-layout-42`,
+  display: `${lessonAssets}scene-free.json?v=guided-layout-46`,
   leak: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   load: `${lessonAssets}scene-load.json${liftSceneVersion}`,
   secure: `${lessonAssets}scene-secure.json${liftSceneVersion}`,
@@ -16,10 +16,9 @@ const scenePaths = Object.freeze({
   collect: `${lessonAssets}scene-collect.json${liftSceneVersion}`,
   withdraw: `${lessonAssets}scene-stop.json${liftSceneVersion}`,
   stop: `${lessonAssets}scene-extinguish.json${liftSceneVersion}`,
-  test: `${lessonAssets}scene-test.json${liftSceneVersion}`,
 });
 const portraitWorkbench = matchMedia("(max-width: 900px) and (orientation: portrait)");
-const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-42`;
+const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-46`;
 // Default mass for one guided scoop of potassium permanganate.
 const oxygenScoopGrams = 15;
 export const flameGap = 140;
@@ -29,6 +28,8 @@ const burnerSeatY = -70;
 const burnersWithLiftSeat = new WeakSet();
 const bottlesWithManualRotation = new WeakSet();
 const classroomMatchboxes = new WeakSet();
+const pendingReagentCaps = new WeakMap();
+export const reagentCapPending = bottle => pendingReagentCaps.has(bottle);
 export const tubeTilt = 95 * Math.PI / 180;
 const benchZone = document.querySelector("#lumen-canvas-zone");
 const tabletopEdge = benchZone?.querySelector(".lumen-tabletop-edge");
@@ -212,7 +213,7 @@ export async function loadScene(scene = "prepared", checkpoint, sceneUrl) {
   if (platform) {
     // Start low enough for the learner to adjust the height before ignition.
     const percent = checkpoint?.lift ?? (scene === "display" ? .67
-      : ["withdraw", "stop", "test"].includes(scene) ? .431
+      : ["withdraw", "stop"].includes(scene) ? .431
       : scene === "heat" ? .83 : scene === "collect" ? .33 : .83);
     platform.setPercent(percent);
     platform.movePointingButton.setPercent(percent);
@@ -230,9 +231,9 @@ export async function loadScene(scene = "prepared", checkpoint, sceneUrl) {
       paper.medicineAmount = checkpoint.paper.amount;
     }
   }
-  if (scene === "test") {
-    const stick = main.viewStack.eqChildren.find(item => item.name === "WoodenStick");
-    stick?.createSpark({index: 0, alpha: 1});
+  if (isOxygen && checkpoint && spoon?.medicineAmount > 0) {
+    const reagent = objects.find(item => item.medConfData?.chemical === "KMnO4");
+    if (reagent?.isOpen) pendingReagentCaps.set(reagent, spoon);
   }
   showingPortraitDisplay = usePortraitDisplay;
   if (data.children.length && !checkpoint) fit();
@@ -437,6 +438,7 @@ function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false
     if (main.isRestoring) return;
     for (const item of main.viewStack.eqChildren) {
       if (isOxygen) lockGlassShape(item);
+      if (isOxygen && pendingReagentCaps.has(item)) closeReagentAfterScoop(item);
       installBurnerLiftSeat(item);
       if (isOxygen && item.name === "Match") installMatchbox(item);
       if (isOxygen && item.name === "GasCollectingBottle" && !bottlesWithManualRotation.has(item)) {
@@ -482,7 +484,7 @@ function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false
   scan();
   if (usePlacement && tidyLooseTools) {
     for (const item of main.viewStack.eqChildren) {
-      if (["HotTowel", "LabSpoon", "PaperChannel", "Match", "GlassSheet", "WoodenStick"].includes(item.name) &&
+      if (["HotTowel", "LabSpoon", "PaperChannel", "Match", "GlassSheet"].includes(item.name) &&
           usesTabletop(item, layer) && idle(item)) {
         constrain(item, {separate: true});
       }
@@ -667,8 +669,56 @@ function calibrateScoop(spoon) {
         }
       }
     }
-    return finishScoop.call(this, takeFromBottle);
+    const result = finishScoop.call(this, takeFromBottle);
+    if (isOxygen && bottle?.medConfData?.chemical === "KMnO4" && this.medicineAmount > 0) {
+      pendingReagentCaps.set(bottle, this);
+    }
+    return result;
   };
+}
+
+function closeReagentAfterScoop(bottle) {
+  if (bottle.isCovered()) {
+    pendingReagentCaps.delete(bottle);
+    return;
+  }
+  const cap = bottle.head;
+  const spoon = pendingReagentCaps.get(bottle);
+  const tween = window.TweenMax;
+  if (!cap?.parent || cap.isTouchDown || cap.isDragging || bottle.isDragging ||
+      tween.isTweening(cap) || tween.isTweening(spoon)) return;
+  const socket = {x: -.8, y: -135.5};
+  const destination = () => cap.parent.toLocal(socket, bottle);
+  const seat = destination();
+  tween.to(cap, .38, {x: seat.x, y: seat.y, rotation: 0, onComplete() {
+    if (bottle.destroyed || cap.destroyed || !cap.parent || bottle.root.isRestoring) return;
+    cap.position.copy(destination());
+    cap.updateTransform();
+    cap.emit(window.NBDrag.event.STOP_DRAG);
+    if (!bottle.isCovered()) {
+      // A completed scoop should seal even if the engine's manual hit test misses.
+      if (cap.saveIndex && cap.saveIndex <= bottle.children.length) bottle.addChildAt(cap, cap.saveIndex);
+      else bottle.addChild(cap);
+      cap.position.copy(socket);
+      cap.rotation = 0;
+      cap._reverse = false;
+      cap.gotoAndStop?.(2);
+      bottle.addCoverBody?.();
+      bottle.emit("change", {isCoverd: true});
+      cap.emit("updateCoverGlow");
+      bottle.root.resetPascalNode();
+    }
+    pendingReagentCaps.delete(bottle);
+  }});
+}
+
+export function bottleOnTabletop(main, bottle) {
+  if (bottle.parent !== main.viewStack.eqLayer || bottle.isTouchDown || bottle.isDragging) return false;
+  const rect = main.canvas.getBoundingClientRect();
+  if (!rect.height || !tabletopEdge) return false;
+  const edge = (tabletopEdge.getBoundingClientRect().top - rect.top) * main.H / rect.height;
+  const foot = benchContact(bottle, bottle.getBounds());
+  return foot.y + foot.height >= edge;
 }
 
 function setupLiftControl(main, platform) {
