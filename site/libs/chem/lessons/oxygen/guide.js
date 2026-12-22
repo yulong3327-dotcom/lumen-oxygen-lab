@@ -1,9 +1,9 @@
-import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge} from "./nb.js?v=guided-layout-37";
-import {render} from "./guide-ui.js?v=guided-layout-37";
+import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge} from "./nb.js?v=guided-layout-42";
+import {render} from "./guide-ui.js?v=guided-layout-42";
 import {createHintCycle} from "./hint-cycle.js?v=2";
 
 const contactCues = new Set(["wrap-towel", "take-powder", "fill-paper", "add-powder", "insert-paper",
-  "add-cotton", "clamp-tube", "cover-bottle", "light-stick", "move-match", "test-oxygen"]);
+  "add-cotton", "clamp-tube", "cover-bottle", "light-burner-with-match", "light-stick", "move-match", "test-oxygen"]);
 
 const zone = document.querySelector("#lumen-canvas-zone");
 const canvas = () => window.chemicalMain?.canvas;
@@ -285,7 +285,7 @@ function collectStageCue(main, items, sample, scale) {
   return heatCue(main, items, sample, scale) ?? collectCue(main, items, sample);
 }
 
-function heatCue(main, {burner, platform, tube}, sample, scale) {
+function heatCue(main, {burner, platform, tube, match, matchStick}, sample, scale) {
   if (!platform) return wait("find-lift", "请准备升降台");
   const points = heatingPoints(tube);
   if (sample.preheated) return null;
@@ -314,14 +314,77 @@ function heatCue(main, {burner, platform, tube}, sample, scale) {
   }
   if (!burner.isBurning) {
     if (!burner.interactive || !burner.interactiveChildren) return wait("igniting", "酒精灯正在点燃，请稍候");
-    return tap("ignite", "点按灯芯，自动用火柴点燃酒精灯", wick, burner.lightOnRef);
+    return ignitionCue(main, burner, match, matchStick);
   }
   const from = hitPoint(main, burner, center(burner, .5, .82));
   return {id: "swing-preheat", kind: "shake", text: "左右移动酒精灯进行预热，完成后松手，酒精灯会自动回到升降台上",
     from, to: offset(from, 36 * main.W / main.canvas.getBoundingClientRect().width, 0), focus: burner.getBounds()};
 }
 
-function collectCue(main, {outlet, flume, bottles}, sample) {
+function ignitionCue(main, burner, match, matchStick) {
+  if (matchStick) {
+    const tip = matchStick.getLightOnPoint();
+    return drag("light-burner-with-match", "把燃烧的火柴移到酒精灯灯芯旁，点燃酒精灯",
+      ...place(main, matchStick, tip, burner.getLightOnPoint(), center(matchStick, .65)));
+  }
+  if (match?.match && !match.match.visible) return wait("lighting-match", "火柴正在点燃");
+  if (match?.match) return tap("take-lit-match", "点按火柴盒上的火柴，取出并点燃一根火柴",
+    hitPoint(main, match.match, center(match.match)), match.match);
+  return wait("find-matches", "请在器材库中取用火柴");
+}
+
+function uprightBottleCue(main, bottle) {
+  const dial = bottle.rotateSpriteIcon;
+  if (!dial?.button) return wait("upright-bottle", "把集气瓶旋转至瓶口朝上");
+  dial.showButton();
+  const handle = position(dial.button);
+  const pivot = position(bottle, dial.centerPosition.x, dial.centerPosition.y);
+  // Show a quarter turn first if the handle is directly opposite the target.
+  const normalized = Math.atan2(Math.sin(bottle.rotation), Math.cos(bottle.rotation));
+  const angle = -Math.sign(normalized) * Math.min(Math.abs(normalized), Math.PI / 2);
+  const dx = handle.x - pivot.x, dy = handle.y - pivot.y;
+  const target = point(pivot.x + dx * Math.cos(angle) - dy * Math.sin(angle),
+    pivot.y + dx * Math.sin(angle) + dy * Math.cos(angle));
+  return drag("upright-bottle", "拖动集气瓶的旋转手柄，把瓶口转到上方",
+    hitPoint(main, dial.button, handle), target, dial.button.getBounds());
+}
+
+function finishCollectionCue(main, items, sample) {
+  const {outlet, flume, bottles, plate} = items;
+  const bottle = bottles.find(item => item.getUUID() === sample.collectedBottle);
+  if (!bottle) return null;
+  const scale = main.viewStack.scale.x;
+  if (outlet.currentContainer === bottle) {
+    return immerseCue(main, {outlet, flume}, "clear-bottle-mouth", "集气瓶已充满氧气，把导管口移到瓶口旁，继续留在水中");
+  }
+  if (!bottle.isCoverGS || plate?.parent !== bottle) {
+    if (!plate) return wait("find-glass-sheet", "请取用玻璃片盖住集气瓶口");
+    const mouth = position(bottle, 112, 30);
+    return drag("cover-bottle", "用玻璃片盖严集气瓶口", ...place(main, plate, position(plate, 155, 20), mouth));
+  }
+  if (wet(bottle.currentContainer) || wet(bottle.parent)) {
+    const edge = flume.getBounds();
+    const grab = center(bottle, .5, .45);
+    const bounds = bottle.getBounds();
+    const surface = main.canvas.getBoundingClientRect();
+    const area = zone.getBoundingClientRect();
+    const roomAbove = grab.y - (area.top - surface.top + 8) * main.H / surface.height;
+    const dy = -Math.min(bounds.bottom - edge.top + 36 * scale, roomAbove);
+    const maxX = (area.right - surface.left) * main.W / surface.width;
+    const dx = edge.right + bounds.width + 30 * scale < maxX ? bounds.width + 45 * scale : -bounds.width * .55;
+    return drag("lift-bottle", "把盖好的集气瓶从水槽取出", ...remove(main, bottle, grab, dx, dy));
+  }
+  if (Math.cos(bottle.rotation) < .98) return uprightBottleCue(main, bottle);
+  bottle.rotateSpriteIcon?.hideButton();
+  return wait("oxygen-ready", "已得到一瓶氧气，保持玻璃片盖住瓶口");
+}
+
+function collectCue(main, items, sample) {
+  const {outlet, flume, bottles} = items;
+  if (sample.collected) {
+    const finishing = finishCollectionCue(main, items, sample);
+    if (finishing) return finishing;
+  }
   const vessel = outlet.currentContainer;
   if (vessel && bottles.includes(vessel)) {
     if (sample.collectionWasEarly || sample.collectionStalled) {
@@ -347,9 +410,10 @@ function collectCue(main, {outlet, flume, bottles}, sample) {
   return drag("collect-bottle", "把导管口移入倒置的集气瓶", ...place(main, outlet, tip, mouth, source));
 }
 
-function stopCue(main, {outlet, burner}, scale) {
+function stopCue(main, {outlet, burner}, scale, collected) {
   if (outlet && (wet(outlet.currentContainer) || outlet.currentContainer?.name === "GasCollectingBottle" || wet(outlet.parent))) {
-    return drag("withdraw", "先把导管移出水面", ...remove(main, outlet, outletGrab(outlet), -330 * scale, -190 * scale));
+    return drag("withdraw", collected ? "已得到一瓶氧气。现在把导管移出水面" : "先把导管移出水面",
+      ...remove(main, outlet, outletGrab(outlet), -330 * scale, -190 * scale));
   }
   if (burner?.isBurning) {
     const cap = burner.head;
@@ -395,7 +459,7 @@ function testCue(main, {bottles, plate, stick, burner, match, matchStick}, scale
       if (burner.isCovered()) {
         return drag("uncap-for-stick", "把灯帽取下并放到酒精灯左上方，准备点燃木条", ...remove(main, burner.head, center(burner.head), -180 * scale, -115 * scale));
       }
-      return tap("ignite-for-stick", "点按灯芯，点燃酒精灯", burner.getLightOnPoint(), burner.lightOnRef);
+      return ignitionCue(main, burner, match, matchStick);
     }
     if (matchStick) {
       const tip = position(stick, ...stickPoint(stick, 0));
@@ -430,9 +494,9 @@ function activeCue(main, scene, sample, evidence) {
     load: () => loadCue(main, items, scale),
     secure: () => secureCue(main, items),
     heat: () => heatCue(main, items, sample, scale) ?? wait("heating", "观察药品受热，等导管开始排气"),
-    collect: () => isFullRun && evidence("heat")?.result === "pass" && sample.heating
+    collect: () => sample.collected || (isFullRun && evidence("heat")?.result === "pass" && sample.heating)
       ? collectCue(main, items, sample) : collectStageCue(main, items, sample, scale),
-    withdraw: () => stopCue(main, items, scale),
+    withdraw: () => stopCue(main, items, scale, evidence("collect")?.upright),
     stop: () => stopCue(main, items, scale),
   };
   const step = isFullRun ? Object.keys(stages).find(id => evidence(id)?.result !== "pass") : scene;
@@ -489,7 +553,7 @@ function viewportCue(main, cue) {
   return {...cue, from, to, focus, mirrored, destination};
 }
 
-export function start({scene, evidence, revealBench, independent = false, paused: isPaused}) {
+export function start({scene, evidence, revealBench, independent = false, showImmediately = false, paused: isPaused}) {
   let sample = {};
   let lastCue;
   let settleUntil = 0;
@@ -498,6 +562,7 @@ export function start({scene, evidence, revealBench, independent = false, paused
   let waitingSince;
   let waitingKey;
   const cycle = independent ? createHintCycle() : null;
+  if (showImmediately) cycle?.request(performance.now());
   function registerActivity() {
     if (!cycle) return;
     cycle.reset(performance.now());

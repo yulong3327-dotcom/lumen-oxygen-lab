@@ -4,11 +4,11 @@ import {lockGlassShape} from "./rigid-glass.js?v=1";
 
 const lessonAssets = "/libs/chem/lessons/oxygen/";
 const workbenchColor = 0xcbdcf0;
-const liftSceneVersion = "?v=guided-layout-37";
+const liftSceneVersion = "?v=guided-layout-42";
 const scenePaths = Object.freeze({
   prepared: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   equipment: `${lessonAssets}scene-equipment.json${liftSceneVersion}`,
-  display: `${lessonAssets}scene-free.json?v=guided-layout-37`,
+  display: `${lessonAssets}scene-free.json?v=guided-layout-42`,
   leak: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   load: `${lessonAssets}scene-load.json${liftSceneVersion}`,
   secure: `${lessonAssets}scene-secure.json${liftSceneVersion}`,
@@ -19,7 +19,7 @@ const scenePaths = Object.freeze({
   test: `${lessonAssets}scene-test.json${liftSceneVersion}`,
 });
 const portraitWorkbench = matchMedia("(max-width: 900px) and (orientation: portrait)");
-const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-37`;
+const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-42`;
 // Default mass for one guided scoop of potassium permanganate.
 const oxygenScoopGrams = 15;
 export const flameGap = 140;
@@ -27,6 +27,8 @@ const liftRange = {min: .05, max: 1.05};
 // The glass foot sits forward of the center of the lift's top face.
 const burnerSeatY = -70;
 const burnersWithLiftSeat = new WeakSet();
+const bottlesWithManualRotation = new WeakSet();
+const classroomMatchboxes = new WeakSet();
 export const tubeTilt = 95 * Math.PI / 180;
 const benchZone = document.querySelector("#lumen-canvas-zone");
 const tabletopEdge = benchZone?.querySelector(".lumen-tabletop-edge");
@@ -436,6 +438,15 @@ function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false
     for (const item of main.viewStack.eqChildren) {
       if (isOxygen) lockGlassShape(item);
       installBurnerLiftSeat(item);
+      if (isOxygen && item.name === "Match") installMatchbox(item);
+      if (isOxygen && item.name === "GasCollectingBottle" && !bottlesWithManualRotation.has(item)) {
+        // NB restores loose equipment to zero on drop if it remembers a prior
+        // attachment angle. Keep a sealed bottle at the angle the student held it.
+        item.on("stopDragNoPerfectObj", () => {
+          if (item.isCoverGS && item.parent === item.getEqLayer()) item.lastRotation = undefined;
+        });
+        bottlesWithManualRotation.add(item);
+      }
       for (const object of [item, item.head]) {
         if (!object?.on || !object.parent || tracked.has(object)) continue;
         const entry = {home: null, frame: 0};
@@ -605,6 +616,8 @@ export function seatBurnerOnLift(burner, platform) {
 
 function installBurnerLiftSeat(burner) {
   if (burner.name !== "AlcoholBurner" || burnersWithLiftSeat.has(burner)) return;
+  // The lesson uses a match taken from the matchbox to light the wick.
+  if (isOxygen) burner.autoLightOn = () => {};
   const adsorbEq = burner.adsorbEq;
   burner.adsorbEq = function (surface, placement, ...args) {
     if (surface?.name === "topUp" && surface.parent?.name === "ElevatorPlatform") {
@@ -613,6 +626,30 @@ function installBurnerLiftSeat(burner) {
     return adsorbEq.call(this, surface, placement, ...args);
   };
   burnersWithLiftSeat.add(burner);
+}
+
+function installMatchbox(box) {
+  const match = box.match;
+  const begin = window.TouchEvent.TOUCH_BEGIN;
+  if (!box.isCreationComplete || !match?.off || classroomMatchboxes.has(box)) return;
+  classroomMatchboxes.add(box);
+  // Taking a match and dragging it are separate actions. NB's simulated
+  // pointerdown can otherwise arrive after the student already tapped and let go.
+  match.off(begin, box.createMatch);
+  match.on(begin, event => {
+    event.stopPropagation();
+    if (!match.visible) return;
+    match.visible = false;
+    const position = box.root.viewStack.toLocal(match, box);
+    const stick = box.root.execute(window.NBCommand.ADD_EQUIPMENT, {
+      name: "MatchStick",
+      constructorAttribute: {autoLightOn: true},
+    });
+    stick.once("creationComplete", () => {
+      stick.position.copy(position);
+      if (!box.destroyed) match.visible = true;
+    });
+  });
 }
 
 function calibrateScoop(spoon) {

@@ -275,7 +275,7 @@
               "name": "H",
               "valence": 1
             },
-            "mol": 2.159999996140449e-7
+            "mol": 2.159999996140449e-07
           },
           {
             "dat": {
@@ -283,7 +283,7 @@
               "name": "OH",
               "valence": -1
             },
-            "mol": 2.159999996140449e-7
+            "mol": 2.159999996140449e-07
           }
         ],
         "dissolve": [
@@ -347,7 +347,7 @@
                 }
               ]
             },
-            "mol": 2.159999996140449e-7
+            "mol": 2.159999996140449e-07
           }
         ]
       },
@@ -465,7 +465,7 @@
                   "solubility": 0.00434,
                   "浓度1颜色": "0xFFFFFF"
                 },
-                "mol": 0.00001977120284469658,
+                "mol": 1.977120284469658e-05,
                 "temp": 25
               },
               {
@@ -489,7 +489,7 @@
                   "solubility": 0,
                   "浓度1颜色": "0xFFFFFF"
                 },
-                "mol": 0.00008452375431777297,
+                "mol": 8.452375431777297e-05,
                 "temp": 25
               }
             ],
@@ -501,7 +501,7 @@
                   "name": "H",
                   "valence": 1
                 },
-                "mol": 2.499999995736842e-8
+                "mol": 2.499999995736842e-08
               },
               {
                 "dat": {
@@ -509,7 +509,7 @@
                   "name": "OH",
                   "valence": -1
                 },
-                "mol": 2.499999995736842e-8
+                "mol": 2.499999995736842e-08
               }
             ],
             "dissolve": [
@@ -573,7 +573,7 @@
                     }
                   ]
                 },
-                "mol": 2.499999995736842e-8
+                "mol": 2.499999995736842e-08
               }
             ]
           },
@@ -1211,6 +1211,262 @@
       "leftEquipment": "5471115151487089",
       "rightEquipment": "2010244311829794",
       "catheterIsStoped": false,
+      "children": []
+    },
+    {
+      "breakImgAlpha": null,
+      "nbSolidGraPos": null,
+      "x": 1810,
+      "y": 1530,
+      "rotation": 0,
+      "index": 11,
+      "name": "GlassSheet",
+      "uuid": "670624327067006",
+      "addedNode": [],
+      "currentPlugCurValue": null,
+      "currentArea": null,
+      "plugAnimation": false,
+      "fun": false,
+      "holdAnimation": false,
+      "scaleX": 1,
+      "scaleY": 1,
+      "areaWasFullAry": [],
+      "constructorAttribute": {
+        "dataBuild": true
+      },
+      "medicineData": {
+        "liquid": [],
+        "solid": [],
+        "gas": [
+          {
+            "dat": {
+              "id": "133",
+              "name_cn": "氧气",
+              "chemical": "O2",
+              "type": "Gas",
+              "heat_vaporization": 40800,
+              "gas_heat_capacity": 7,
+              "Available": "1",
+              "density_solid": 2,
+              "density_liquid": 1,
+              "density_gas": 0.001429,
+              "molecular_mass": 32,
+              "melting_point": -218.79,
+              "boiling_point": -182.95,
+              "color": "无色",
+              "数据来源或溶解气体的体积": "0.03体积",
+              "solubility": 0.00434,
+              "浓度1颜色": "0xFFFFFF"
+            },
+            "mol": 0.00018598423222926993,
+            "temp": 25
+          },
+          {
+            "dat": {
+              "id": "111",
+              "name_cn": "氮气",
+              "type_cn": "气体",
+              "chemical": "N2",
+              "type": "Gas",
+              "heat_vaporization": 40800,
+              "gas_heat_capacity": 7,
+              "Available": "1",
+              "density_solid": 2,
+              "density_liquid": 1,
+              "density_gas": 0.001251,
+              "molecular_mass": 28,
+              "melting_point": -210,
+              "boiling_point": -195.8,
+              "color": "无色",
+              "数据来源或溶解气体的体积": "0",
+              "solubility": 0,
+              "浓度1颜色": "0xFFFFFF"
+            },
+            "mol": 0.0007439369289170797,
+            "temp": 25
+          }
+        ],
+        "temp": 25,
+        "ion": [],
+        "dissolve": [],
+        "ionMedicine": []
+      },
+      "bringToFront": true,
+      "instanceName": "main.aid.GlassSheet^1",
+      "dataVersion": 8,
+      "plugAnimationOpen": true,
+      "children": []
+    },
+    {
+      "x": 2020,
+      "y": 760,
+      "rotation": -1.5707963267948966,
+      "index": 12,
+      "name": "WoodenStick",
+      "uuid": "8641809774744604",
+      "addedNode": [],
+      "currentPlugCurValue": null,
+      "currentArea": null,
+      "plugAnimation": false,
+      "fun": false,
+      "holdAnimation": false,
+      "scaleX": 1,
+      "scaleY": 1,
+      "areaWasFullAry": [],
+      "constructorAttribute": {
+        "dataBuild": true
+      },
+      "medicineData": null,
+      "bringToFront": true,
+      "instanceName": "main.aid.WoodenStick^1",
+      "dataVersion": 8,
+      "secData": [
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        },
+        {
+          "addHeat": 0,
+          "burnStatus": 0,
+          "isLeft": true,
+          "maskPoint": []
+        }
+      ],
+      "children": []
+    },
+    {
+      "x": 1850,
+      "y": 832,
+      "rotation": 0,
+      "index": 13,
+      "name": "Match",
+      "uuid": "8476617409186515",
+      "addedNode": [],
+      "currentPlugCurValue": null,
+      "currentArea": null,
+      "plugAnimation": false,
+      "fun": false,
+      "holdAnimation": false,
+      "scaleX": 1,
+      "scaleY": 1,
+      "areaWasFullAry": [],
+      "constructorAttribute": {
+        "dataBuild": true
+      },
+      "medicineData": null,
+      "bringToFront": true,
+      "instanceName": "main.aid.Match^1",
+      "dataVersion": 8,
       "children": []
     }
   ]

@@ -1,5 +1,5 @@
-import * as bench from "./oxygen/nb.js?v=guided-layout-37";
-import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-37";
+import * as bench from "./oxygen/nb.js?v=guided-layout-42";
+import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-42";
 import {setupEquipmentTouch} from "./oxygen/equipment-touch.js";
 
 const options = new URLSearchParams(location.search);
@@ -215,7 +215,7 @@ function stopObservingScene() {
   unsubscribeFromScene = undefined;
 }
 
-function startSceneGuide() {
+function startSceneGuide({showImmediately = false} = {}) {
   const retry = phase === "retry";
   if (mode === "guided" || retry) {
     if (isOxygen) document.body.dataset.oxygenGuidance = "";
@@ -223,6 +223,7 @@ function startSceneGuide() {
       scene: isOxygen && activeScene === "display" && !retry ? "prepared" : activeScene,
       evidence: id => (retry ? correctionEvidence : firstAttemptEvidence).get(id),
       independent: isOxygen && mode === "guided" && !retry,
+      showImmediately,
       paused: () => Boolean(operationWarning),
       revealBench() {
         setDrawerOpen("task", false);
@@ -258,7 +259,7 @@ function switchModeInPlace(next) {
   operationWarning = null;
   warning.hidden = true;
   render();
-  startSceneGuide();
+  startSceneGuide({showImmediately: next === "guided"});
 }
 
 async function loadScene(nextScene = activeScene, undo) {

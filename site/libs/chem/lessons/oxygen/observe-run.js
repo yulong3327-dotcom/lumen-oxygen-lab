@@ -1,5 +1,5 @@
-import {flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-37";
-import {steps} from "./steps.js?v=guided-layout-37";
+import {flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-42";
+import {steps} from "./steps.js?v=guided-layout-42";
 
 export function observeRun(onEvidence, onSample, {
   mode: initialMode = "guided", currentMode, stepId, resume,
@@ -24,6 +24,7 @@ export function observeRun(onEvidence, onSample, {
   let purgedOutlet = null;
   let collecting = null;
   let collectedOutlet = null;
+  let collectedBottle = null;
   let withdrawnOutlet = null;
   let withdrawnWhileBurning = false;
   let priorTemperature = null;
@@ -176,6 +177,9 @@ export function observeRun(onEvidence, onSample, {
       if (resume.sample.leakObserved) checkedForLeaks = outlet;
       if (resume.sample.purged) purgedOutlet = outlet;
       if (resume.sample.collected) collectedOutlet = outlet;
+      if (resume.sample.collectedBottle) {
+        collectedBottle = bottles.find(item => item.getUUID() === resume.sample.collectedBottle);
+      }
       if (resume.sample.withdrawn) {
         withdrawnOutlet = outlet;
         withdrawnWhileBurning = true;
@@ -245,7 +249,7 @@ export function observeRun(onEvidence, onSample, {
       }
     }
     if (released) previousClamp = placement.clamped;
-    const secured = charged && placement.clamped && placement.downward && placement.cotton && placement.sealed;
+    const secured = (charged || completed.has("heat")) && placement.clamped && placement.downward && placement.cotton && placement.sealed;
     if (released) {
       const currentSetup = {towel: Boolean(towel), flume: Boolean(flumeOutlet), sealed: placement.sealed, secured};
       if (correctMistakes && previousSetup) {
@@ -300,7 +304,7 @@ export function observeRun(onEvidence, onSample, {
       if (collecting.purged && collecting.waterAtEntry - waterRemaining > .01 &&
           density(bottle) > .9 && waterRemaining < waterAtBottleMouth) {
         collectedOutlet = outlet;
-        pass("collect", {oxygen: density(bottle), water: waterRemaining});
+        collectedBottle = bottle;
       }
     } else if (!isBottle(bottle)) {
       if (collecting && !collectedOutlet) {
@@ -317,10 +321,18 @@ export function observeRun(onEvidence, onSample, {
       previousWet = Boolean(wetOutlet);
     }
 
+    if (released && collectedBottle && !collectedBottle.destroyed && collectedBottle.isCoverGS &&
+        collectedBottle.children?.some(item => item.name === "GlassSheet") &&
+        !isFlume(collectedBottle.currentContainer) && !isFlume(collectedBottle.parent) &&
+        Math.cos(collectedBottle.rotation) >= .98 && density(collectedBottle) > .9) {
+      pass("collect", {oxygen: density(collectedBottle), water: water(collectedBottle), sealed: true, upright: true});
+    }
+
     if (stepId === "withdraw" && wetOutlet && bottles.some(item => density(item) > .9 && water(item) < waterAtBottleMouth)) {
       collectedOutlet ??= wetOutlet;
     }
-    if (released && isDry(collectedOutlet) && withdrawnOutlet !== collectedOutlet) {
+    if (released && isDry(collectedOutlet) && withdrawnOutlet !== collectedOutlet &&
+        (completed.has("collect") || stepId === "withdraw" || stepId === "stop")) {
       withdrawnOutlet = collectedOutlet;
       withdrawnWhileBurning = warm.length > 0;
       if (withdrawnWhileBurning) pass("withdraw");
@@ -379,6 +391,7 @@ export function observeRun(onEvidence, onSample, {
       collection: pendingCollection ? {purged: true, waterAtEntry: collecting.waterAtEntry, lastWater: collecting.lastWater} : null,
       collectionStalled: Boolean(pendingCollection && now - collecting.lastProgressAt >= collectionStallTime),
       collected: Boolean(collectedOutlet),
+      collectedBottle: collectedBottle?.getUUID(),
       withdrawn: Boolean(withdrawnOutlet) || (stepId === "stop" && isDry(outlet)),
     });
     observed = true;
@@ -412,9 +425,31 @@ export function observeRun(onEvidence, onSample, {
   const nativeStart = event => {
     if (swing && event.target === swing.canvas) intercept(event);
   };
+  function igniteAtDrop() {
+    const main = runtime()?.main;
+    if (!main || main.isRestoring || paused?.()) return;
+    const items = main.viewStack.eqChildren;
+    const match = items.find(item => item.name === "MatchStick" && item.isDragging && item.checkIsFire?.());
+    if (!match) return;
+    const tip = match.getLightOnPoint();
+    const radius = 42 * main.viewStack.scale.x;
+    const burner = items.find(item => {
+      if (item.name !== "AlcoholBurner" || item.isBurning || item.isCovered() || item.addedTowel) return false;
+      const wick = item.getLightOnPoint();
+      return Math.hypot(wick.x - tip.x, wick.y - tip.y) <= radius;
+    });
+    if (burner) {
+      burner.lightOn();
+      match.lightOff();
+    }
+  }
   const up = event => {
-    pointers.delete(event.pointerId);
-    if (event.pointerId !== swing?.pointerId) return;
+    const onBench = pointers.delete(event.pointerId);
+    if (event.pointerId !== swing?.pointerId) {
+      // Check contact before NB and the workbench can move the match to a free spot.
+      if (onBench && !pointers.size) igniteAtDrop();
+      return;
+    }
     moveBurner(event);
     returnBurner(true);
   };
