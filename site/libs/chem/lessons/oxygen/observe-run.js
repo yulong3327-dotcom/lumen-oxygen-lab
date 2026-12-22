@@ -1,5 +1,6 @@
-import {bottleOnTabletop, consumeMatch, flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-47";
-import {collectionReminder, steps} from "./steps.js?v=guided-layout-47";
+import {bottleOnTabletop, consumeMatch, heatingPoints, runtime} from "./nb.js?v=guided-layout-48";
+import {flameAtTubeHeight, flameBelow} from "./heating-geometry.js?v=guided-layout-48";
+import {collectionReminder, steps} from "./steps.js?v=guided-layout-48";
 
 export function observeRun(onEvidence, onSample, {
   mode: initialMode = "guided", currentMode, stepId, resume,
@@ -12,7 +13,6 @@ export function observeRun(onEvidence, onSample, {
   const collectionStallTime = 18000;
   const completed = new Set(resume?.completed ?? []);
   const burnersSeen = new WeakMap();
-  const preheatSides = new WeakMap();
   const solidsSeen = new WeakMap();
   const reagentAdded = new WeakSet();
   const preheatedBurners = new WeakSet();
@@ -102,39 +102,42 @@ export function observeRun(onEvidence, onSample, {
   function moveBurner(event) {
     if (event.pointerId !== swing?.pointerId) return;
     intercept(event);
-    const {burner, canvas, main, startX, x, sides} = swing;
-    const width = canvas.getBoundingClientRect().width;
-    if (!width || !burner.parent) return;
-    const delta = event.clientX - startX;
-    const dx = Math.max(-48, Math.min(48, delta)) * main.W / width;
+    const {burner, canvas, main, startX, startY, x, y} = swing;
+    const {width, height} = canvas.getBoundingClientRect();
+    if (!width || !height || !burner.parent) return;
+    const deltaX = event.clientX - startX;
+    const deltaY = event.clientY - startY;
+    const dx = Math.max(-48, Math.min(48, deltaX)) * main.W / width;
+    const dy = Math.max(-14, Math.min(14, deltaY)) * main.H / height;
     const origin = burner.parent.toLocal({x: 0, y: 0});
-    const displaced = burner.parent.toLocal({x: dx, y: 0});
+    const displaced = burner.parent.toLocal({x: dx, y: dy});
     burner.x = x + displaced.x - origin.x;
-    if (delta <= -18) sides.left = true;
-    if (delta >= 18) sides.right = true;
+    burner.y = y + displaced.y - origin.y;
+    if (Math.hypot(deltaX, deltaY) >= 8) swing.moved = true;
   }
 
   function returnBurner(complete) {
     const motion = swing;
     swing = null;
     preheatActivity?.(false, motion.pointerId);
-    const {burner, x} = motion;
+    const {burner, x, y} = motion;
     if (burner.destroyed || !burner.parent) return;
     const finish = () => {
       returning = null;
       delete burner.lumenPreheatReturning;
       if (!observing || burner.destroyed) return;
       burner.x = x;
-      if (complete && burner.isBurning && motion.sides.left && motion.sides.right) {
+      burner.y = y;
+      if (complete && burner.isBurning && motion.moved) {
         preheatedBurners.add(burner);
       }
       read();
     };
-    if (Math.abs(burner.x - x) < .01) {
+    if (Math.hypot(burner.x - x, burner.y - y) < .01) {
       finish();
       return;
     }
-    const start = burner.x;
+    const {x: startX, y: startY} = burner;
     let lastTime = performance.now();
     let elapsed = 0;
     burner.lumenPreheatReturning = true;
@@ -142,7 +145,8 @@ export function observeRun(onEvidence, onSample, {
       elapsed += Math.max(0, Math.min(50, now - lastTime));
       lastTime = now;
       const progress = Math.min(1, elapsed / 220);
-      burner.x = x + (start - x) * (1 - progress) ** 2;
+      burner.x = x + (startX - x) * (1 - progress) ** 2;
+      burner.y = y + (startY - y) * (1 - progress) ** 2;
       if (progress === 1) finish();
       else returning.frame = requestAnimationFrame(tick);
     };
@@ -164,7 +168,8 @@ export function observeRun(onEvidence, onSample, {
     const warm = burners.filter(item => item.isBurning);
     const scale = main.viewStack.scale.x;
     const targets = tube && heatingPoints(tube);
-    const heatsReagent = burner => targets && flameBelow(burner.getLightOnPoint(), targets.reagent, scale, 78, 46);
+    const heatsReagent = burner => targets && flameBelow(burner.getLightOnPoint(), targets.reagent, scale);
+    const alignedHeight = burner => targets && flameAtTubeHeight(burner.getLightOnPoint(), targets.bottom, scale);
     const heating = warm.some(heatsReagent);
     const temperature = tube?.medicineData?.temp ?? null;
     const placement = readyToHeat(tube, outlet);
@@ -186,11 +191,6 @@ export function observeRun(onEvidence, onSample, {
         withdrawnWhileBurning = true;
       }
       if (resume.sample.preheated) warm.forEach(burner => preheatedBurners.add(burner));
-      if (resume.sample.preheatLeft || resume.sample.preheatRight) {
-        warm.forEach(burner => preheatSides.set(burner, {
-          left: Boolean(resume.sample.preheatLeft), right: Boolean(resume.sample.preheatRight),
-        }));
-      }
       if (resume.sample.loaded && tube) reagentAdded.add(tube);
       if (resume.sample.collection && isBottle(outlet.currentContainer)) {
         collecting = {...resume.sample.collection, bottle: outlet.currentContainer, lastProgressAt: now};
@@ -266,8 +266,7 @@ export function observeRun(onEvidence, onSample, {
     if (!warm.length) priorTemperature = temperature;
     const warming = temperature !== null && priorTemperature !== null && temperature - priorTemperature > .15;
     const preheated = warm.some(burner => preheatedBurners.has(burner));
-    const preheatedUnderTube = warm.some(burner => preheatedBurners.has(burner) && heatsReagent(burner));
-    if (released && secured && preheatedUnderTube) {
+    if (released && secured && preheated) {
       pass("heat", {preheated, ...(warming ? {temperature} : {sourceOxygen: source})});
     }
 
@@ -387,12 +386,12 @@ export function observeRun(onEvidence, onSample, {
       if (previous && !previous.burning && burner.isBurning) {
         if (!secured) {
           error("secure", "heat-before-setup", "点灯前，请先装好药品和棉花，塞紧胶塞，并固定好试管。");
-        } else if (!underTube) {
-          error("heat", "ignited-before-adjusting-lift", "酒精灯的位置还没调好。点燃前先调整升降台，让外焰能对准试管里的药品。");
+        } else if (!alignedHeight(burner)) {
+          error("heat", "ignited-before-adjusting-lift", "点燃前可以调整升降台的高度或位置，让酒精灯的焰芯与试管底部大致同高。");
         }
       } else if (previous?.burning && burner.isBurning && underTube && !previous.underTube && !secured) {
         error("secure", "heat-before-setup", "开始加热前，请检查药品、棉花、试管朝向和气路。");
-      } else if (previous?.underTube && burner.isBurning && !heating && collecting?.purged && !collectedOutlet) {
+      } else if (previous?.underTube && burner.isBurning && !heating && collecting?.purged && !collectedOutlet && getMode() !== "guided") {
         error("collect", "heating-interrupted-during-collection", "集气还未完成，酒精灯的外焰已离开加热位置。请恢复加热，观察瓶内水位。");
       }
       if (burner.isBurning) continue;
@@ -408,7 +407,6 @@ export function observeRun(onEvidence, onSample, {
       }
     }
 
-    const preheatProgress = warm.map(burner => preheatSides.get(burner)).find(Boolean);
     const pendingCollection = !collectedOutlet && collecting?.purged && collecting.bottle === bottle;
     const collectionProgress = pendingCollection ? Math.max(0, Math.min(99, Math.floor(
       100 * (collecting.waterAtEntry - waterRemaining) /
@@ -418,8 +416,6 @@ export function observeRun(onEvidence, onSample, {
       leakObserved: checkedForLeaks === outlet && Boolean(outlet) && now >= bubbleUntil,
       leakBubbles: Boolean(showingBubbles),
       preheated,
-      preheatLeft: Boolean(preheatProgress?.left),
-      preheatRight: Boolean(preheatProgress?.right),
       purged: purgedOutlet === outlet && Boolean(outlet),
       loaded: charged,
       cotton: placement.cotton,
@@ -450,14 +446,12 @@ export function observeRun(onEvidence, onSample, {
       (item.name === "GasTailGlassCatheter" || item.name === "GasTailGlassCatheter120") && pipeConnects(tube, item));
     const setup = readyToHeat(tube, outlet);
     const charged = (tube?.medicineData?.solidAry?.KMnO4?.getMol?.() ?? 0) > 1e-8;
-    const target = tube && heatingPoints(tube).reagent;
+    const bottom = tube && heatingPoints(tube).bottom;
     if (!charged || !setup.clamped || !setup.downward || !setup.cotton || !setup.sealed ||
-        !target || !flameBelow(burner.getLightOnPoint(), target, main.viewStack.scale.x, 72, 46)) return;
-    const sides = preheatSides.get(burner) ?? {left: false, right: false};
-    preheatSides.set(burner, sides);
+        !bottom || !flameAtTubeHeight(burner.getLightOnPoint(), bottom, main.viewStack.scale.x)) return;
     // Leave the burner attached to the lift so the general equipment drag cannot move it too.
-    swing = {burner, sides, main, canvas: main.canvas, pointerId: event.pointerId,
-      x: burner.x, startX: event.clientX};
+    swing = {burner, moved: false, main, canvas: main.canvas, pointerId: event.pointerId,
+      x: burner.x, y: burner.y, startX: event.clientX, startY: event.clientY};
     preheatActivity?.(true, event.pointerId);
     main.canvas.setPointerCapture(event.pointerId);
     intercept(event);
@@ -503,7 +497,7 @@ export function observeRun(onEvidence, onSample, {
     pointers.clear();
     if (swing) returnBurner(false);
   };
-  window.addEventListener("pointerdown", down, true);
+  document.addEventListener("pointerdown", down, true);
   window.addEventListener("touchstart", nativeStart, {capture: true, passive: false});
   window.addEventListener("mousedown", nativeStart, true);
   window.addEventListener("pointermove", moveBurner, true);
@@ -519,7 +513,7 @@ export function observeRun(onEvidence, onSample, {
       cancelAnimationFrame(returning.frame);
       delete returning.burner.lumenPreheatReturning;
     }
-    window.removeEventListener("pointerdown", down, true);
+    document.removeEventListener("pointerdown", down, true);
     window.removeEventListener("touchstart", nativeStart, true);
     window.removeEventListener("mousedown", nativeStart, true);
     window.removeEventListener("pointermove", moveBurner, true);

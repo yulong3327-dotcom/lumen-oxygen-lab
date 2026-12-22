@@ -4,11 +4,11 @@ import {lockGlassShape} from "./rigid-glass.js?v=1";
 
 const lessonAssets = "/libs/chem/lessons/oxygen/";
 const workbenchColor = 0xcbdcf0;
-const liftSceneVersion = "?v=guided-layout-47";
+const liftSceneVersion = "?v=guided-layout-48";
 const scenePaths = Object.freeze({
   prepared: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   equipment: `${lessonAssets}scene-equipment.json${liftSceneVersion}`,
-  display: `${lessonAssets}scene-free.json?v=guided-layout-47`,
+  display: `${lessonAssets}scene-free.json?v=guided-layout-48`,
   leak: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   load: `${lessonAssets}scene-load.json${liftSceneVersion}`,
   secure: `${lessonAssets}scene-secure.json${liftSceneVersion}`,
@@ -18,10 +18,9 @@ const scenePaths = Object.freeze({
   stop: `${lessonAssets}scene-extinguish.json${liftSceneVersion}`,
 });
 const portraitWorkbench = matchMedia("(max-width: 900px) and (orientation: portrait)");
-const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-47`;
+const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-48`;
 // Default mass for one guided scoop of potassium permanganate.
 const oxygenScoopGrams = 15;
-export const flameGap = 140;
 const liftRange = {min: .05, max: 1.05};
 // The glass foot sits forward of the center of the lift's top face.
 const burnerSeatY = -70;
@@ -596,12 +595,7 @@ export function heatingPoints(tube) {
   }
   // Retain the heat location as the last crystals react and the gas is collected.
   const reagent = tube.toGlobal(lastReagentCenter.get(tube) ?? {x: 24, y: 235});
-  return {preheat: tube.toGlobal({x: 40, y: -85}), reagent};
-}
-
-export function flameBelow(wick, target, scale, tolerance, verticalTolerance = 36) {
-  return Math.abs(wick.x - target.x) <= tolerance * scale &&
-    Math.abs(wick.y - target.y - flameGap * scale) <= verticalTolerance * scale;
+  return {bottom: tube.toGlobal({x: 0, y: 250}), reagent};
 }
 
 export function liftOf(burner) {

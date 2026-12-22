@@ -9,7 +9,7 @@
   const assetUrl = path => {
     const url = new URL(path, lessonDirectory);
     url.search = entry.search;
-    url.searchParams.set("lessonRevision", "guided-layout-47");
+    url.searchParams.set("lessonRevision", "guided-layout-48");
     return url;
   };
 

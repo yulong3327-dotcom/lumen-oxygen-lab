@@ -1,5 +1,5 @@
-import * as bench from "./oxygen/nb.js?v=guided-layout-47";
-import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-47";
+import * as bench from "./oxygen/nb.js?v=guided-layout-48";
+import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-48";
 import {setupEquipmentTouch} from "./oxygen/equipment-touch.js";
 
 const options = new URLSearchParams(location.search);
@@ -225,6 +225,7 @@ function startSceneGuide({showImmediately = false} = {}) {
       independent: isOxygen && mode === "guided" && !retry,
       showImmediately,
       paused: () => Boolean(operationWarning),
+      onInvalid: isOxygen && !retry ? showGuidedRejection : undefined,
       revealBench() {
         setDrawerOpen("task", false);
         setDrawerOpen("equipment", false);
@@ -326,17 +327,23 @@ function phaseAfterReview() {
   return lesson.questions.length ? "transfer" : "report";
 }
 
+function showGuidedRejection(text, prevented = false) {
+  if (mode !== "guided" || phase !== "work" || loadingScene || operationWarning) return;
+  operationWarning = {undo: prevented ? null : lastActionCheckpoint};
+  guidedWarning.querySelector("#guided-warning-reason").textContent = text;
+  guidedWarning.querySelector("#guided-undo").textContent = operationWarning.undo ? "退回操作前" : "继续当前步骤";
+  guidedWarning.showModal();
+  render();
+}
+
 function recordEvidence(evidence) {
   const step = lesson.steps.find(entry => entry.id === evidence.id);
   if (!step) return;
   if (phase === "work") {
     if (mode === "guided" && isOxygen) {
       if (operationWarning) return;
-      if (evidence.result === "error" && lastActionCheckpoint) {
-        operationWarning = {evidence, undo: lastActionCheckpoint};
-        guidedWarning.querySelector("#guided-warning-reason").textContent = errorText(evidence);
-        guidedWarning.showModal();
-        render();
+      if (evidence.result === "error") {
+        showGuidedRejection(errorText(evidence));
         return;
       }
     } else if (evidence.result === "error" && mode === "free") {
@@ -481,7 +488,13 @@ warning.addEventListener("click", event => {
 });
 guidedWarning.querySelector("#guided-undo").addEventListener("click", () => {
   const undo = operationWarning?.undo;
-  if (!undo || loadingScene) return;
+  if (!operationWarning || loadingScene) return;
+  if (!undo) {
+    operationWarning = null;
+    guidedWarning.close();
+    render();
+    return;
+  }
   firstAttemptEvidence = new Map(undo.evidence);
   void loadScene(activeScene, undo);
 });
