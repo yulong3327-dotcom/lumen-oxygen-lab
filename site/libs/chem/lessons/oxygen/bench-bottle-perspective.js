@@ -1,6 +1,7 @@
 const bottleNames = new Set(['GasCollectingBottle', 'GasCollectingBottleOfDivide']);
 const views = new WeakMap();
 const undersideTextures = new WeakMap();
+const remodeledTextures = new WeakMap();
 
 // The coordinates refer to the 223 × 379 glass frame in both NB bottle atlases.
 const mouthCenter = 21;
@@ -10,6 +11,15 @@ const baseStart = 283;
 const baseCenter = 334;
 const glassBottom = 379;
 const minimumDepth = .12;
+const shorterShoulder = 66;
+const heelCenter = 347;
+const heelDepth = .69;
+const rimWidth = 1.18;
+const rimRadius = 71 * rimWidth;
+const rowWidths = [
+  [0, rimWidth], [28, rimWidth], [40, 1.27], [61, 1.43], [77, 1.46],
+  [92, 1.26], [109, 1.10], [131, 1.025], [146, 1],
+];
 
 function smoothstep(value, end) {
   const t = Math.max(0, Math.min(1, value / end));
@@ -25,16 +35,45 @@ export function bottleProjection(item) {
 }
 
 export function projectBottleHeight(y, depth) {
-  if (y < baseStart) {
-    if (y < neckStart) return mouthCenter + (y - mouthCenter) * depth;
-    if (y < shoulderStart) {
-      const top = mouthCenter + (neckStart - mouthCenter) * depth;
-      return top + (y - neckStart) * (shoulderStart - top) / (shoulderStart - neckStart);
-    }
-    const bottom = baseCenter + (baseStart - baseCenter) * depth;
-    return shoulderStart + (y - shoulderStart) * (bottom - shoulderStart) / (baseStart - shoulderStart);
+  if (y < neckStart) return mouthCenter + (y - mouthCenter) * depth;
+  if (y < shoulderStart) {
+    const top = mouthCenter + (neckStart - mouthCenter) * depth;
+    return top + (y - neckStart) * (shorterShoulder - top) / (shoulderStart - neckStart);
   }
-  return baseCenter + (y - baseCenter) * depth;
+  if (y < baseStart) {
+    const bottom = heelCenter + (baseStart - baseCenter) * depth * heelDepth;
+    return shorterShoulder + (y - shoulderStart) * (bottom - shorterShoulder) / (baseStart - shoulderStart);
+  }
+  return heelCenter + (y - baseCenter) * depth * heelDepth;
+}
+
+function frameForJar(texture) {
+  if (remodeledTextures.has(texture)) return remodeledTextures.get(texture);
+  const {frame, baseTexture} = texture;
+  const image = baseTexture.resource?.source ?? baseTexture.source;
+  const canvas = document.createElement('canvas');
+  canvas.width = frame.width * 2;
+  canvas.height = frame.height * 2;
+  const paint = canvas.getContext('2d');
+  if (!image || !paint) return texture;
+  const authored = baseTexture.resolution || 1;
+  let segment = 0;
+  paint.scale(2, 2);
+  // Keep the photographed glass walls and rolled rim. Redistribute just the
+  // upper rows to broaden the neck without losing the curved shoulders.
+  for (let y = 0; y < frame.height; y++) {
+    while (segment < rowWidths.length - 1 && y >= rowWidths[segment + 1][0]) segment++;
+    const [fromY, from] = rowWidths[segment];
+    const [toY, to] = rowWidths[segment + 1] ?? rowWidths[segment];
+    const progress = from === to ? 0 : (y - fromY) / (toY - fromY);
+    const scale = from + (to - from) * progress;
+    const opened = frame.width * scale;
+    paint.drawImage(image, frame.x * authored, (frame.y + y) * authored, frame.width * authored, authored,
+      (frame.width - opened) / 2, y, opened, 1);
+  }
+  const modified = new PIXI.Texture(new PIXI.BaseTexture(canvas, undefined, 2));
+  remodeledTextures.set(texture, modified);
+  return modified;
 }
 
 function layer(name) {
@@ -164,7 +203,7 @@ function makeOuterBase(texture) {
 }
 
 function createView(item, glass) {
-  const {texture} = glass;
+  const texture = frameForJar(glass.texture);
   const rear = layer('lumen-bottle-rear-rims');
   const body = layer('lumen-bottle-body');
   const front = layer('lumen-bottle-front-rims');
@@ -176,6 +215,8 @@ function createView(item, glass) {
   const frontBase = textureSlice(texture, baseCenter, glassBottom);
   const outsideCollar = textureSlice(texture, 27, neckStart);
   const outsideLip = makeOutsideLip();
+  outsideLip.scale.x = rimWidth;
+  outsideLip.x = 111 * (1 - rimWidth);
   const outerBase = makeOuterBase(texture);
   rear.addChild(rearMouth, rearBase);
   body.addChild(neck, walls);
@@ -238,10 +279,10 @@ export function updateBenchBottlePerspective(item) {
   place(view.frontMouth, mouthCenter, projectBottleHeight(neckStart, depth) + .1);
   const neckTop = projectBottleHeight(neckStart, depth);
   const bodyBottom = projectBottleHeight(baseStart, depth);
-  place(view.neck, neckTop - .2, shoulderStart + .2);
-  place(view.walls, shoulderStart, bodyBottom + .2);
-  place(view.rearBase, projectBottleHeight(baseStart, depth), baseCenter);
-  place(view.frontBase, baseCenter - .1, projectBottleHeight(glassBottom, depth));
+  place(view.neck, neckTop - .2, shorterShoulder + .2);
+  place(view.walls, shorterShoulder, bodyBottom + .2);
+  place(view.rearBase, bodyBottom, heelCenter);
+  place(view.frontBase, heelCenter - .1, projectBottleHeight(glassBottom, depth));
   // The opening disappears as its normal turns away from the camera. Show
   // the glass lip from the side and the bottle's outer foot from above.
   const openingVisible = smoothstep(facing, .42);
@@ -265,8 +306,8 @@ export function updateBenchBottlePerspective(item) {
       front.setChildIndex(detail, front.children.length - 1);
     }
   }
-  view.mouth = {x: originX + 111, y: originY + mouthCenter, radius: 71, depth: 20 * depth, side, openingVisible, rimDepth};
-  view.base = {x: originX + 111, y: originY + baseCenter, radius: 100, depth: 45 * depth, side, undersideVisible};
+  view.mouth = {x: originX + 111, y: originY + mouthCenter, radius: rimRadius, depth: 20 * depth, side, openingVisible, rimDepth};
+  view.base = {x: originX + 111, y: originY + heelCenter, radius: 100, depth: 45 * depth * heelDepth, side, undersideVisible};
   view.glassOrigin = {x: originX, y: originY};
   view.depth = depth;
   view.facing = facing;

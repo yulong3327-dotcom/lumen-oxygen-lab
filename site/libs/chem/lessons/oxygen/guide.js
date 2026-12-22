@@ -1,5 +1,6 @@
-import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge} from "./nb.js?v=guided-layout-32";
-import {render} from "./guide-ui.js?v=guided-layout-32";
+import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge} from "./nb.js?v=guided-layout-36";
+import {render} from "./guide-ui.js?v=guided-layout-36";
+import {createHintCycle} from "./hint-cycle.js?v=2";
 
 const contactCues = new Set(["wrap-towel", "take-powder", "fill-paper", "add-powder", "insert-paper",
   "add-cotton", "clamp-tube", "cover-bottle", "light-stick", "move-match", "test-oxygen"]);
@@ -488,7 +489,7 @@ function viewportCue(main, cue) {
   return {...cue, from, to, focus, mirrored, destination};
 }
 
-export function start({scene, evidence, revealBench, independent = false, showImmediately = false, paused: isPaused}) {
+export function start({scene, evidence, revealBench, independent = false, paused: isPaused}) {
   let sample = {};
   let lastCue;
   let settleUntil = 0;
@@ -496,9 +497,12 @@ export function start({scene, evidence, revealBench, independent = false, showIm
   let guidedDrag = null;
   let waitingSince;
   let waitingKey;
-  let cueKey;
-  let revealAt = Infinity;
-  let revealNext = showImmediately;
+  const cycle = independent ? createHintCycle() : null;
+  function registerActivity() {
+    if (!cycle) return;
+    cycle.reset(performance.now());
+    render(null);
+  }
   const recover = document.querySelector("#recover-guided-cue");
   const isEquipmentCard = target => target.closest?.(".ChemistryContainer___3dJ2g [data-testid='item_btn']");
   const block = event => {
@@ -578,6 +582,7 @@ export function start({scene, evidence, revealBench, independent = false, showIm
     return Boolean(target && actual === target && Math.hypot(x - lastCue.from.x, y - lastCue.from.y) <= 30);
   }
   const down = event => {
+    registerActivity();
     if (isEquipmentCard(event.target)) return block(event);
     if (event.target !== canvas()) return;
     if (event.button !== 0 || pointers.size || (!independent && !allowed(event.clientX, event.clientY))) return block(event);
@@ -593,7 +598,7 @@ export function start({scene, evidence, revealBench, independent = false, showIm
       const paper = guidedDrag.item;
       if (!paperHomes.has(paper)) paperHomes.set(paper, {x: paper.x, y: paper.y});
     }
-    if (lastCue) render(independent && performance.now() < revealAt ? null : wait(lastCue.id, lastCue.text));
+    if (lastCue && !independent) render(wait(lastCue.id, lastCue.text));
   };
   const nativeDown = event => {
     if (isEquipmentCard(event.target)) return block(event);
@@ -605,11 +610,13 @@ export function start({scene, evidence, revealBench, independent = false, showIm
     if (isEquipmentCard(event.target)) block(event);
   };
   const up = event => {
+    registerActivity();
     if (!pointers.delete(event.pointerId)) return;
     snapGuidedDrag(event);
     settleUntil = performance.now() + 360;
   };
   const cancel = event => {
+    registerActivity();
     if (!pointers.delete(event.pointerId)) return;
     settleUntil = performance.now() + 360;
     guidedDrag = null;
@@ -618,44 +625,35 @@ export function start({scene, evidence, revealBench, independent = false, showIm
     pointers.clear();
     guidedDrag = null;
     settleUntil = 0;
+    registerActivity();
   };
-  const onVisibility = () => { if (document.hidden) clear(); };
+  const onVisibility = () => clear();
   const recoverCue = () => {
     clear();
     revealBench?.();
-    if (independent) {
-      revealAt = 0;
-      revealNext = true;
-    }
+    cycle?.request(performance.now());
     requestAnimationFrame(fit);
   };
   const update = () => {
     const main = window.chemicalMain;
-    if (isPaused?.()) {
+    const unavailable = !main?.viewStack || main.isRestoring || document.hidden ||
+      document.querySelector("#lab-cover:not([hidden]), #lab-dialog[open]") || isPaused?.();
+    if (unavailable) {
+      cycle?.reset(performance.now());
       render(null);
       if (recover) recover.hidden = true;
       return;
     }
-    const paused = pointers.size || performance.now() < settleUntil || document.querySelector("#lab-dialog")?.open;
-    const ready = main?.viewStack && !main.isRestoring && !paused;
-    if (ready) {
-      lastCue = viewportCue(main, activeCue(main, scene, sample, evidence));
-      const now = performance.now();
-      if (lastCue?.id !== cueKey) {
-        cueKey = lastCue?.id;
-        revealAt = independent && !revealNext ? now + 5000 : now;
-        if (lastCue && (lastCue.kind !== "wait" || lastCue.blocked)) revealNext = false;
-      }
-      if (lastCue?.id === "collecting" || lastCue?.kind !== "wait" || waitingKey !== lastCue.id) {
-        waitingKey = lastCue?.id;
-        waitingSince = now;
-      }
-      if (recover) recover.hidden = !lastCue?.blocked && now - waitingSince < 15000;
-      const awaitingHint = independent && lastCue && lastCue.kind !== "wait" && now < revealAt;
-      render(awaitingHint ? null : lastCue);
-    } else if (!paused) {
-      render(null);
+    const now = performance.now();
+    if (pointers.size || now < settleUntil) return;
+    lastCue = viewportCue(main, activeCue(main, scene, sample, evidence));
+    if (lastCue?.id === "collecting" || lastCue?.kind !== "wait" || waitingKey !== lastCue.id) {
+      waitingKey = lastCue?.id;
+      waitingSince = now;
     }
+    if (recover) recover.hidden = !lastCue?.blocked && now - waitingSince < 15000;
+    const visible = cycle?.visible(lastCue, now);
+    render(!cycle || lastCue?.kind === "wait" || visible ? lastCue : null, Boolean(cycle));
   };
   window.addEventListener("pointerdown", down, true);
   window.addEventListener("touchstart", nativeDown, {capture: true, passive: false});
@@ -663,12 +661,24 @@ export function start({scene, evidence, revealBench, independent = false, showIm
   window.addEventListener("click", nativeClick, true);
   window.addEventListener("pointerup", up, true);
   window.addEventListener("pointercancel", cancel, true);
+  window.addEventListener("keydown", registerActivity, true);
+  window.addEventListener("wheel", registerActivity, {capture: true, passive: true});
   window.addEventListener("blur", clear);
   document.addEventListener("visibilitychange", onVisibility);
   recover?.addEventListener("click", recoverCue);
   const timer = setInterval(update, 100);
   return {
     observe(value) { sample = value; },
+    nativeActivity(held, pointerId) {
+      if (!cycle) return;
+      if (held) {
+        pointers.add(pointerId);
+      } else {
+        pointers.delete(pointerId);
+        settleUntil = performance.now() + 360;
+      }
+      registerActivity();
+    },
     stop() {
       clearInterval(timer);
       window.removeEventListener("pointerdown", down, true);
@@ -677,6 +687,8 @@ export function start({scene, evidence, revealBench, independent = false, showIm
       window.removeEventListener("click", nativeClick, true);
       window.removeEventListener("pointerup", up, true);
       window.removeEventListener("pointercancel", cancel, true);
+      window.removeEventListener("keydown", registerActivity, true);
+      window.removeEventListener("wheel", registerActivity, true);
       window.removeEventListener("blur", clear);
       document.removeEventListener("visibilitychange", onVisibility);
       recover?.removeEventListener("click", recoverCue);

@@ -1,102 +1,92 @@
 const mouthProfiles = {
-  MiniTestTube: { width: 73, height: 532, mouthFraction: 1 },
-  SmallTestTube: { width: 48, height: 362, mouthFraction: 1 },
-  BigTestTube: { width: 73, height: 532, mouthFraction: 1 },
-  TestTubeWithSideNeck: { width: 158, height: 590, mouthFraction: .5 },
+  MiniTestTube: { width: 73, height: 532, diameter: 73, center: .24, sag: .17 },
+  SmallTestTube: { width: 48, height: 362, diameter: 48, center: .30, sag: .25 },
+  BigTestTube: { width: 73, height: 532, diameter: 73, center: .32, sag: .225 },
+  TestTubeWithSideNeck: { width: 158, height: 590, diameter: 78, center: .14, sag: .105 },
 };
 const rims = new WeakMap();
 const textures = new Map();
-const resolution = 320;
-const depthSteps = 12;
+const resolution = 256;
+const depthSteps = 10;
 
-function drawGlassCollar(depth) {
+function drawFrontLip(profile, facing) {
   const canvas = document.createElement("canvas");
   canvas.width = resolution;
-  canvas.height = Math.ceil(resolution * .80);
+  canvas.height = resolution;
   const ctx = canvas.getContext("2d");
   ctx.scale(resolution, resolution);
 
-  // Coordinate system is one mouth diameter. This is the front half of the
-  // lip and the transparent wall immediately below it. The atlas supplies the
-  // tube behind the stopper and the glass farther down the tube.
-  const left = .012;
-  const right = 1 - left;
-  const center = .225;
-  const rise = .145 * depth;
-  function nearEdge(y) {
+  // The transparent front wall lies over the inserted end of the stopper.
+  // Its edge follows the projected ellipse of the glass opening.
+  const radius = .475;
+  const left = .5 - radius;
+  const right = .5 + radius;
+  const base = .80;
+  const curvature = facing * profile.sag;
+  function frontArc(y) {
     ctx.moveTo(left, y);
-    ctx.bezierCurveTo(.09, y + rise * 1.28, .30, y + rise * 1.32, .5, y + rise);
-    ctx.bezierCurveTo(.70, y + rise * 1.32, .91, y + rise * 1.28, right, y);
+    if (Math.abs(curvature) < .001) ctx.lineTo(right, y);
+    else ctx.ellipse(.5, y, radius, Math.abs(curvature), 0, Math.PI, 0, curvature > 0);
   }
 
   ctx.beginPath();
-  nearEdge(center);
-  ctx.lineTo(right - .015, .78);
-  ctx.lineTo(left + .015, .78);
+  frontArc(profile.center);
+  ctx.lineTo(right - .012, base);
+  ctx.lineTo(left + .012, base);
   ctx.closePath();
   ctx.save();
   ctx.clip();
-  const body = ctx.createLinearGradient(0, .11, 0, .76);
-  body.addColorStop(0, "rgba(223, 235, 243, .46)");
-  body.addColorStop(.55, "rgba(205, 224, 236, .31)");
-  body.addColorStop(1, "rgba(215, 233, 245, 0)");
-  ctx.fillStyle = body;
-  ctx.fillRect(0, 0, 1, .8);
-  ctx.beginPath();
-  nearEdge(center);
-  ctx.lineTo(right - .025, .77);
-  ctx.lineTo(left + .025, .77);
-  ctx.closePath();
-  const reflection = ctx.createLinearGradient(.02, 0, .98, 0);
-  reflection.addColorStop(0, "rgba(175, 197, 212, .08)");
-  reflection.addColorStop(.065, "rgba(245, 252, 255, .44)");
-  reflection.addColorStop(.15, "rgba(232, 246, 255, .19)");
-  reflection.addColorStop(.27, "rgba(231, 247, 255, 0)");
-  reflection.addColorStop(.74, "rgba(188, 213, 231, 0)");
-  reflection.addColorStop(.91, "rgba(244, 251, 255, .26)");
-  reflection.addColorStop(1, "rgba(164, 193, 210, .11)");
+  const reflection = ctx.createLinearGradient(0, 0, 1, 0);
+  reflection.addColorStop(0, "rgba(151, 182, 202, 0)");
+  reflection.addColorStop(.055, "rgba(190, 215, 232, .39)");
+  reflection.addColorStop(.128, "rgba(244, 251, 255, .30)");
+  reflection.addColorStop(.25, "rgba(219, 238, 249, .15)");
+  reflection.addColorStop(.72, "rgba(217, 235, 247, .13)");
+  reflection.addColorStop(.90, "rgba(238, 250, 255, .28)");
+  reflection.addColorStop(.958, "rgba(139, 170, 191, .28)");
+  reflection.addColorStop(1, "rgba(139, 170, 191, 0)");
   ctx.fillStyle = reflection;
-  ctx.fill();
-  // Fade the reflections into the rest of the glass tube.
-  const fade = ctx.createLinearGradient(0, .37, 0, .78);
-  fade.addColorStop(0, "rgba(0, 0, 0, 0)");
+  ctx.fillRect(0, 0, 1, base);
+  const fade = ctx.createLinearGradient(0, .37, 0, base);
+  fade.addColorStop(0, "transparent");
   fade.addColorStop(1, "black");
   ctx.globalCompositeOperation = "destination-out";
   ctx.fillStyle = fade;
-  ctx.fillRect(0, 0, 1, .8);
+  ctx.fillRect(0, 0, 1, base);
   ctx.restore();
 
   ctx.lineCap = "round";
   ctx.beginPath();
-  nearEdge(center + .035);
-  ctx.strokeStyle = "rgba(94, 112, 131, .45)";
-  ctx.lineWidth = .031;
+  frontArc(profile.center + .011);
+  ctx.strokeStyle = "rgba(81, 108, 128, .21)";
+  ctx.lineWidth = .023;
   ctx.stroke();
   ctx.beginPath();
-  nearEdge(center);
+  frontArc(profile.center);
   const highlight = ctx.createLinearGradient(0, 0, 1, 0);
-  highlight.addColorStop(0, "rgba(242, 250, 255, .48)");
-  highlight.addColorStop(.15, "rgba(249, 253, 255, .83)");
-  highlight.addColorStop(.49, "rgba(239, 247, 251, .44)");
-  highlight.addColorStop(.76, "rgba(242, 250, 255, .63)");
-  highlight.addColorStop(.93, "rgba(247, 252, 255, .86)");
-  highlight.addColorStop(1, "rgba(242, 250, 255, .48)");
+  highlight.addColorStop(0, "rgba(220, 241, 253, 0)");
+  highlight.addColorStop(.08, "rgba(220, 241, 253, .44)");
+  highlight.addColorStop(.20, "rgba(248, 253, 255, .54)");
+  highlight.addColorStop(.44, "rgba(226, 243, 253, .32)");
+  highlight.addColorStop(.71, "rgba(237, 248, 255, .42)");
+  highlight.addColorStop(.94, "rgba(243, 251, 255, .48)");
+  highlight.addColorStop(1, "rgba(240, 252, 255, 0)");
   ctx.strokeStyle = highlight;
-  ctx.lineWidth = .032;
-  ctx.stroke();
-  ctx.beginPath();
-  nearEdge(center - .022);
-  ctx.strokeStyle = "rgba(221, 232, 240, .36)";
-  ctx.lineWidth = .017;
+  ctx.lineWidth = .015;
   ctx.stroke();
 
-  return PIXI.Texture.fromCanvas(canvas, PIXI.SCALE_MODES.LINEAR);
+  // A power-of-two texture gives WebGL filtered samples of the thin glass
+  // edge even when the whole opening is drawn only a few pixels across.
+  const texture = PIXI.Texture.fromCanvas(canvas, PIXI.SCALE_MODES.LINEAR);
+  texture.baseTexture.mipmap = true;
+  return texture;
 }
 
-function textureAtDepth(depth) {
+function textureAtDepth(profile, depth) {
   const step = Math.round(depth * depthSteps);
-  if (!textures.has(step)) textures.set(step, drawGlassCollar(step / depthSteps));
-  return textures.get(step);
+  const name = `${profile.center}/${profile.sag}/${step}`;
+  if (!textures.has(name)) textures.set(name, drawFrontLip(profile, step / depthSteps));
+  return textures.get(name);
 }
 
 export function drawTestTubeRim(item) {
@@ -122,7 +112,7 @@ export function drawTestTubeRim(item) {
   const world = glass.worldTransform;
   const axis = Math.hypot(world.c, world.d);
   const depth = axis ? world.d / axis : Math.cos(item.rotation);
-  const texture = textureAtDepth(depth);
+  const texture = textureAtDepth(profile, depth);
   if (!rim) {
     rim = new PIXI.Sprite(texture);
     rim.name = "lumen-test-tube-glass-over-stopper";
@@ -135,15 +125,22 @@ export function drawTestTubeRim(item) {
     rim.texture = texture;
   }
 
-  // The rim follows the tube. Glass and rubber keep their native geometry,
-  // transforms, connection points, and pointer events.
-  const diameter = glass.width * profile.mouthFraction;
-  rim.position.set(bg.x + glass.x, bg.y + glass.y);
-  // PIXI adjusts the logical size of generated textures to its renderer
-  // resolution. Match the actual glass artwork diameter at every DPI.
-  const rimScale = diameter / texture.orig.width;
-  rim.scale.set(rimScale);
-  rim.alpha = bg.alpha * glass.alpha;
+  // Match the true source sprite coordinates, including its scaled parent.
+  // The rendered overlay does not change attachment geometry or hit testing.
+  const x = -glass.anchor.x * glass.texture.orig.width;
+  const y = -glass.anchor.y * glass.texture.orig.height;
+  const left = item.toLocal({x, y}, glass, undefined, true);
+  const right = item.toLocal({x: x + profile.diameter, y}, glass, undefined, true);
+  const below = item.toLocal({x, y: y + profile.diameter}, glass, undefined, true);
+  const dx = right.x - left.x;
+  const dy = right.y - left.y;
+  const vx = below.x - left.x;
+  const vy = below.y - left.y;
+  rim.position.set(left.x, left.y);
+  rim.rotation = Math.atan2(dy, dx);
+  rim.scale.set(Math.hypot(dx, dy) / texture.orig.width,
+    Math.sign(dx * vy - dy * vx) * Math.hypot(vx, vy) / texture.orig.width);
+  rim.alpha = bg.alpha * glass.alpha * stopper.alpha;
   rim.visible = true;
   if (item.getChildIndex(stopper) < item.getChildIndex(bg)) {
     item.setChildIndex(stopper, item.getChildIndex(bg));

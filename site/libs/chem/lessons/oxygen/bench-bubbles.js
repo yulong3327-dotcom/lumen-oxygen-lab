@@ -110,7 +110,7 @@ function addBubble(state, sample, now, pixels) {
   // Freeze the release position relative to the receiving vessel. A moved
   // catheter starts a new trail while existing bubbles keep rising.
   const origin = state.vessel.toLocal(sample.point, undefined, undefined, true);
-  const diameter = randomBetween(3.3, 6.3) * (1 + pressure * .33);
+  const diameter = randomBetween(4.7, 7.7) * (1 + pressure * .33);
   state.bubbles.push({
     origin, start: now, diameter, drift: randomBetween(-1, 1),
     travel: randomBetween(34, 61) + 30 * pressure, phase: randomBetween(0, Math.PI * 2),
@@ -118,7 +118,7 @@ function addBubble(state, sample, now, pixels) {
   state.nextBubble = now + randomBetween(90, 155) + (1 - pressure) * 120;
   // For outlets just beneath the waterline, avoid repeatedly creating bubbles
   // large enough to straddle the surface before they have detached.
-  state.bubbles.at(-1).diameter = Math.min(diameter, Math.max(2.8, (sample.point.y - sample.waterline.y) * pixels));
+  state.bubbles.at(-1).diameter = Math.min(diameter, Math.max(3.5, (sample.point.y - sample.waterline.y) * pixels));
 }
 
 function localScale(graphics, pixels) {
@@ -140,14 +140,14 @@ function drawBubble(graphics, x, y, radius, stretch, opacity, unit) {
   const rx = radius / stretch;
   const ry = radius * stretch;
   graphics.lineStyle(0);
-  graphics.beginFill(white, .065 * opacity);
+  graphics.beginFill(white, .14 * opacity);
   graphics.drawEllipse(x, y, rx, ry);
   graphics.endFill();
-  graphics.lineStyle(.72 / unit, blue, .50 * opacity);
+  graphics.lineStyle(1.05 / unit, blue, .74 * opacity);
   arc(graphics, x, y, rx, ry, -.26, 2.25);
-  graphics.lineStyle(.61 / unit, white, .53 * opacity);
+  graphics.lineStyle(.83 / unit, white, .77 * opacity);
   arc(graphics, x, y, rx, ry, 2.1, 6.05);
-  graphics.lineStyle(.87 / unit, white, .93 * opacity);
+  graphics.lineStyle(1.05 / unit, white, .98 * opacity);
   arc(graphics, x, y, rx * .70, ry * .72, 3.63, 4.79);
   if (radius * unit > 2.5) {
     graphics.lineStyle(.48 / unit, 0xc0ecfa, .64 * opacity);

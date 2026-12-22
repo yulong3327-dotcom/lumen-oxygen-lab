@@ -27,6 +27,70 @@ export function restingBody(item, body, contact) {
   return inset(body, .08);
 }
 
+export function placementOwner(item, layer) {
+  for (let part = item; part?.parent; part = part.parent) {
+    if (part.parent === layer) return part;
+  }
+  return null;
+}
+
+export function strokeBodies(points, radius) {
+  const boxes = [];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    if (!Number.isFinite(a.x + a.y + b.x + b.y)) continue;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const steps = Math.max(1, Math.min(18, Math.ceil(Math.min(Math.abs(dx), Math.abs(dy)) / (radius * 2))));
+    for (let j = 0; j < steps; j++) {
+      const from = j / steps, to = (j + 1) / steps;
+      boxes.push({x: a.x + Math.min(dx * from, dx * to) - radius,
+        y: a.y + Math.min(dy * from, dy * to) - radius,
+        width: Math.abs(dx) / steps + 2 * radius, height: Math.abs(dy) / steps + 2 * radius});
+    }
+  }
+  return boxes;
+}
+
+function catheterBodies(item) {
+  const mesh = item.ropeRubber;
+  const source = mesh?.parent && mesh.alpha > 0 ? mesh : item.isGlassCatheter ? item : null;
+  if (!source) return [];
+  const path = source === mesh ? mesh.points ?? item.rubberPoint : source?.pointAry;
+  if (!path?.length || path.length < 2) return [];
+  const matrix = source.worldTransform;
+  const scale = Math.hypot(matrix.a, matrix.b);
+  if (!(scale > .001)) return [];
+  const thickness = source === mesh ? (mesh.texture?.orig?.height ?? 16) * .42 : 6;
+  return strokeBodies(path.map(point => source.toGlobal(point)), thickness * scale);
+}
+
+export function placementBodies(item) {
+  if (item.destroyed || !item.visible || !item.isEquipment) return [];
+  if (/Catheter/.test(item.name)) return catheterBodies(item);
+  const measure = part => part?.visible && part.allowGetBounds !== false ? part.getBounds() : null;
+  const valid = box => box && box.width > 0 && box.height > 0;
+  const total = item.getBounds();
+  if (!valid(total)) return [];
+  let parts;
+  if (item.name === "IronSupport") {
+    parts = [benchFootprint(item), ...(item.bg?.children ?? [])
+      .filter(part => part !== item.bg.plate && part !== item.bg.plateCenter).map(measure)];
+  } else if (item.name === "ElevatorPlatform") {
+    parts = [benchContact(item, total), measure(item.topDown),
+      ...(item.topUp?.children ?? []).filter(part => !part.isEquipment).map(measure),
+      ...[item.axle1, item.axle2, item.axle3, item.axle4].map(measure)];
+  } else if (item.name === "Cotton") {
+    parts = [benchContact(item, total)];
+  } else {
+    // Use the visible body where it is part of the instrument. Some assets
+    // keep their source artwork detached and draw a different sprite.
+    const body = item.bg?.parent ? measure(item.bg) : null;
+    parts = [valid(body) ? body : total];
+  }
+  const bodies = parts.filter(valid);
+  return (bodies.length ? bodies : [total]).map(box => inset(box, .06));
+}
+
 function inset(box, fraction) {
   const dx = box.width * fraction;
   const dy = box.height * fraction;
@@ -61,18 +125,24 @@ export function limitPlacement(limits, x = 0, y = 0) {
 }
 
 export function findRestingPlacement(body, blockers, limits, gap, origin) {
+  const bodies = Array.isArray(body) ? body : [body];
   const desired = limitPlacement(limits);
-  const clear = ({x, y}) => !blockers.some(box => overlaps(offsetBox(body, x, y), box));
+  const clear = ({x, y}) => !bodies.some(part => {
+    const shifted = offsetBox(part, x, y);
+    return blockers.some(box => overlaps(shifted, box));
+  });
   if (clear(desired)) return desired;
 
   // The nearest open slot can lie beside one instrument and in front of another.
   const xs = new Set([desired.x]);
   const ys = new Set([desired.y]);
-  for (const box of blockers) {
-    xs.add(clamp(box.x - right(body) - gap, limits.minX, limits.maxX));
-    xs.add(clamp(right(box) - body.x + gap, limits.minX, limits.maxX));
-    ys.add(clamp(box.y - bottom(body) - gap, limits.minY, limits.maxY));
-    ys.add(clamp(bottom(box) - body.y + gap, limits.minY, limits.maxY));
+  for (const part of bodies) {
+    for (const box of blockers) {
+      xs.add(clamp(box.x - right(part) - gap, limits.minX, limits.maxX));
+      xs.add(clamp(right(box) - part.x + gap, limits.minX, limits.maxX));
+      ys.add(clamp(box.y - bottom(part) - gap, limits.minY, limits.maxY));
+      ys.add(clamp(bottom(box) - part.y + gap, limits.minY, limits.maxY));
+    }
   }
   let nearest = origin && limitPlacement(limits, origin.x, origin.y);
   if (nearest && !clear(nearest)) nearest = null;

@@ -180,6 +180,28 @@
   animation: lumen-guide-pulse 1.65s ease-out infinite;
 }
 
+.lumen-guide-layer.is-timed .lumen-guide-cursor,
+.lumen-guide-layer.is-timed .lumen-guide-source {
+  animation-iteration-count: 1;
+  animation-fill-mode: forwards;
+}
+
+.lumen-guide-layer.is-timed,
+.lumen-guide-note.is-timed {
+  animation: lumen-guide-enter .14s ease-out both,
+    lumen-guide-exit var(--guide-fade-time) ease-in var(--guide-motion-time) forwards;
+}
+
+@keyframes lumen-guide-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes lumen-guide-exit {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 @keyframes lumen-guide-tap {
   0%, 100% { transform: translateX(calc(-9px * var(--hand-direction))); }
   42%, 64% { transform: translateX(0); }
@@ -195,6 +217,15 @@
   70%, 82% { opacity: 1; transform: translate(var(--guide-dx), var(--guide-dy)); }
   95% { opacity: 0; transform: translate(var(--guide-dx), var(--guide-dy)); }
   96%, 100% { opacity: 0; transform: translate(0, 0); }
+}
+
+.lumen-guide-layer.is-timed[data-animation="drag"] .lumen-guide-cursor {
+  animation-name: lumen-guide-drag-once;
+}
+
+@keyframes lumen-guide-drag-once {
+  0%, 18% { transform: translate(0, 0); }
+  70%, 100% { transform: translate(var(--guide-dx), var(--guide-dy)); }
 }
 
 .lumen-guide-note {

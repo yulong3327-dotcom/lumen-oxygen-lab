@@ -1,6 +1,7 @@
 // Visually project the liquid surface from the engine's measured fill line.
 // The engine's actual fluid geometry, volume, mixing and vessel masks stay in use.
-import {getBenchBottlePerspective, projectBottleHeight} from './bench-bottle-perspective.js?v=bottle-perspective-rotation-3';
+import {getBenchBottlePerspective, projectBottleHeight} from './bench-bottle-perspective.js?v=bottle-photo-jar-5';
+import {drawFlumeWater, hideFlumeWater} from './bench-flume-water.js?v=1';
 
 const roundVessel = /(?:Beaker|Flask|Tube|Cylinder|Burette|Bottle|Funnel|Crucible)(?:OfDivide|\d+ml|WithSideNeck|WithBalancedPressure)?$/i;
 const ellipseRatios = new Map([
@@ -245,26 +246,38 @@ function drawSurface(item, graphic, line, isBasin, isWater) {
 
 export function updateBenchWater(items) {
   for (const item of items) {
-    const isBasin = item.name === 'Flume' || item.name === 'WasteWaterVat';
+    const isFlume = item.name === 'Flume';
+    const isBasin = isFlume || item.name === 'WasteWaterVat';
     const eligible = isBasin || roundVessel.test(item.name) || ellipseRatios.has(item.name);
     if (!eligible || !item.visible || !item.liquidGra?.length) {
+      if (isFlume) hideFlumeWater(item);
       const state = surfaces.get(item);
       if (state) state.graphic.visible = false;
       continue;
     }
     const fills = item.liquidGra.filter(graphic => graphic?.parent && graphic.visible && graphic.graphicsData?.length);
     if (fills.length && collectionBottles.has(item.name)) maskBottleLiquid(item);
+    const exposed = fills.at(-1);
+    const volume = item.getCurrentCapacity?.();
+    const total = item.getTotalCapacity?.();
+    const stableFill = exposed && volume > .02 && !item.isPourOut;
+    const canShowSurface = stableFill && (!total || volume < total * .985);
+    const line = (canShowSurface || (isFlume && stableFill)) &&
+      horizontalEndpoints(exposed, exposed.curLocalVertex || exposed.vertex || item.localLiquidVertex);
     for (const layer of fills) {
       const isWater = layer.med?.name === 'H2O' && (layer.solute?.capacity || 0) < 1e-8
         && layer.liquidColor === 0xffffff;
       applyWaterColor(layer, isWater, isBasin);
     }
-    const exposed = fills.at(-1);
-    const volume = item.getCurrentCapacity?.();
-    const total = item.getTotalCapacity?.();
-    const canShowSurface = exposed && volume > .02 && (!total || volume < total * .985) && !item.isPourOut;
-    const line = canShowSurface && horizontalEndpoints(exposed, exposed.curLocalVertex || exposed.vertex || item.localLiquidVertex);
-    if (!line || !drawSurface(item, exposed, line, isBasin, styledWater.has(exposed))) {
+    if (isFlume) {
+      if (fills.length === 1 && styledWater.has(exposed) && drawFlumeWater(item, fills, line)) {
+        const state = surfaces.get(item);
+        if (state) state.graphic.visible = false;
+        continue;
+      }
+      hideFlumeWater(item);
+    }
+    if (!canShowSurface || !line || !drawSurface(item, exposed, line, isBasin, styledWater.has(exposed))) {
       const state = surfaces.get(item);
       if (state) state.graphic.visible = false;
     }

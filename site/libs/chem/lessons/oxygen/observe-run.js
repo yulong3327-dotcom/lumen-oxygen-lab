@@ -1,7 +1,12 @@
-import {flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-32";
-import {steps} from "./steps.js?v=guided-layout-32";
+import {flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-36";
+import {steps} from "./steps.js?v=guided-layout-36";
 
-export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resume, correctMistakes, paused} = {}) {
+export function observeRun(onEvidence, onSample, {
+  mode: initialMode = "guided", currentMode, stepId, resume,
+  correctMistakes: initialCorrection, paused, preheatActivity,
+} = {}) {
+  const getMode = () => currentMode?.() ?? initialMode;
+  const shouldCorrect = mode => currentMode ? mode === "guided" : initialCorrection;
   const oxygenRich = .65;
   const purgeDuration = 900;
   const waterAtBottleMouth = 2;
@@ -34,8 +39,9 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
   let returning = null;
 
   function report(id, result, details = {}) {
+    const mode = getMode();
     if (stepId && id !== stepId) return;
-    if (result === "error" && mode !== "free" && !correctMistakes) return;
+    if (result === "error" && mode !== "free" && !shouldCorrect(mode)) return;
     if (result === "pass" && completed.has(id)) return;
     const next = steps.find(step => !completed.has(step.id))?.id;
     if (result === "pass" && mode === "guided" && !stepId && id !== next) return;
@@ -109,6 +115,7 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
   function returnBurner(complete) {
     const motion = swing;
     swing = null;
+    preheatActivity?.(false, motion.pointerId);
     const {burner, x} = motion;
     if (burner.destroyed || !burner.parent) return;
     const finish = () => {
@@ -143,6 +150,8 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
   function read() {
     const main = runtime()?.main;
     if (!main || main.isRestoring || paused?.()) return;
+    const mode = getMode();
+    const correctMistakes = shouldCorrect(mode);
     const objects = main.viewStack.eqChildren;
     const bottles = objects.filter(isBottle);
     const outlets = objects.filter(item => item.name === "GasTailGlassCatheter" || item.name === "GasTailGlassCatheter120");
@@ -379,7 +388,7 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
     const main = runtime()?.main;
     if (event.target !== main?.canvas || event.button !== 0) return;
     pointers.add(event.pointerId);
-    if (mode !== "guided" || swing || returning) return;
+    if (getMode() !== "guided" || swing || returning) return;
     const burner = burnerUnderPointer(main, event);
     if (!burner?.isBurning || preheatedBurners.has(burner)) return;
     const objects = main.viewStack.eqChildren;
@@ -396,6 +405,7 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
     // Leave the burner attached to the lift so the general equipment drag cannot move it too.
     swing = {burner, sides, main, canvas: main.canvas, pointerId: event.pointerId,
       x: burner.x, startX: event.clientX};
+    preheatActivity?.(true, event.pointerId);
     main.canvas.setPointerCapture(event.pointerId);
     intercept(event);
   };

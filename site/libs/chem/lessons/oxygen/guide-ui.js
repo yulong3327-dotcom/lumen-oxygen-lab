@@ -1,3 +1,5 @@
+import {hintFadeMs, hintMotionMs} from "./hint-cycle.js?v=2";
+
 const layer = document.querySelector("#lumen-guide-layer");
 const cursor = layer.querySelector(".lumen-guide-cursor");
 const highlight = layer.querySelector(".lumen-guide-highlight");
@@ -38,7 +40,8 @@ function updateGeometry(from, to) {
   arrow.hidden = distance <= 32;
 }
 
-export function render(cue) {
+export function render(cue, timed = false) {
+  if (!cue && !lastCue) return;
   const kind = cue?.kind;
   const text = cue?.text || "";
   const key = cue?.id ?? cue?.key;
@@ -47,6 +50,13 @@ export function render(cue) {
   const animation = to ? kind : "tap";
   const stepChanged = cue && (!lastCue || key !== lastCue.key || kind !== lastCue.kind);
   const showingCursor = from && layer.hidden;
+  const timedHint = Boolean(timed && from);
+  if (timedHint && (showingCursor || stepChanged)) {
+    for (const element of [layer, note]) {
+      element.style.setProperty("--guide-motion-time", `${hintMotionMs(animation)}ms`);
+      element.style.setProperty("--guide-fade-time", `${hintFadeMs}ms`);
+    }
+  }
 
   if (text !== (lastCue?.text || "")) {
     noteText.textContent = text;
@@ -92,6 +102,8 @@ export function render(cue) {
     highlight.hidden = true;
   }
   layer.classList.toggle("is-mirrored", !!cue?.mirrored);
+  layer.classList.toggle("is-timed", timedHint);
+  note.classList.toggle("is-timed", timedHint);
   layer.hidden = !from;
   if (layer.dataset.animation !== animation) layer.dataset.animation = animation;
   if (animation === "shake") arrow.hidden = Math.abs(to.x - from.x) < 14;

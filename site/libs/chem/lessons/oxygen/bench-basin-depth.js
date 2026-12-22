@@ -12,7 +12,8 @@ const frontGlass = {
 
 function backgroundSprite(basin) {
   if (basin.bg?.texture?.valid) return basin.bg;
-  return basin.bg?.children?.find(child => child.texture?.valid);
+  return basin.bg?.children?.find(child =>
+    child.texture?.valid && child.name !== "lumen-flume-water-projection");
 }
 
 function createCanvasTexture(canvas) {

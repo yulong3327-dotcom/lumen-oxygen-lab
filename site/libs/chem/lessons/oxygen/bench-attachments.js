@@ -1,4 +1,4 @@
-export {drawTestTubeRim as drawTestTubeStopper} from "./bench-test-tube-rim.js?v=2";
+export {drawTestTubeRim as drawTestTubeStopper} from "./bench-test-tube-rim.js?v=3";
 
 const projectedGlassSheets = new WeakMap();
 

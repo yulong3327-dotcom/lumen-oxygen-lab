@@ -1,14 +1,14 @@
 import {benchContact, findRestingPlacement, limitPlacement, placementLimits,
-  restingBody, usesTabletop} from "./bench-placement.js?v=2";
+  placementBodies, placementOwner, usesTabletop} from "./bench-placement.js?v=4";
 import {lockGlassShape} from "./rigid-glass.js?v=1";
 
 const lessonAssets = "/libs/chem/lessons/oxygen/";
 const workbenchColor = 0xcbdcf0;
-const liftSceneVersion = "?v=guided-layout-32";
+const liftSceneVersion = "?v=guided-layout-36";
 const scenePaths = Object.freeze({
   prepared: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   equipment: `${lessonAssets}scene-equipment.json${liftSceneVersion}`,
-  display: `${lessonAssets}scene-free.json?v=guided-layout-32`,
+  display: `${lessonAssets}scene-free.json?v=guided-layout-36`,
   leak: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   load: `${lessonAssets}scene-load.json${liftSceneVersion}`,
   secure: `${lessonAssets}scene-secure.json${liftSceneVersion}`,
@@ -19,7 +19,7 @@ const scenePaths = Object.freeze({
   test: `${lessonAssets}scene-test.json${liftSceneVersion}`,
 });
 const portraitWorkbench = matchMedia("(max-width: 900px) and (orientation: portrait)");
-const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-32`;
+const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-36`;
 // Default mass for one guided scoop of potassium permanganate.
 const oxygenScoopGrams = 15;
 export const flameGap = 140;
@@ -243,7 +243,7 @@ export async function loadScene(scene = "prepared", checkpoint, sceneUrl) {
   // The equipment bounds reflect the camera after PIXI has rendered the new transform.
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   if (load !== nextLoad) throw new Error("NB 实验台已重新载入");
-  const stopBounds = enforceBenchBounds(main);
+  const stopBounds = enforceBenchBounds(main, true, !checkpoint);
   const stopPaperSnap = !sceneUrl && scene !== "blank" ? setupPaperSnap(main) : null;
   stopBenchBounds = () => {
     stopPaperSnap?.();
@@ -335,7 +335,7 @@ function setupPaperSnap(main) {
   };
 }
 
-function enforceBenchBounds(main, constrainAtRest = true) {
+function enforceBenchBounds(main, constrainAtRest = true, tidyLooseTools = false) {
   const tracked = new Map();
   const layer = main.viewStack.eqLayer;
   const events = window.NBDrag?.event;
@@ -392,13 +392,15 @@ function enforceBenchBounds(main, constrainAtRest = true) {
     let shift = limitPlacement(limits);
     const origin = item.toGlobal({x: 0, y: 0});
     if (separate && onTable && body.width && body.height) {
-      const blockers = main.viewStack.eqChildren.flatMap(other => {
-        if (other === item || !other.visible || other.destroyed || !usesTabletop(other, layer) || !idle(other)) return [];
-        const rect = other.getBounds();
-        return rect.width && rect.height ? [restingBody(other, rect, benchContact(other, rect))] : [];
-      });
+      const group = [];
+      const blockers = [];
+      for (const other of main.viewStack.eqChildren) {
+        const owner = placementOwner(other, layer);
+        if (!owner || (owner !== item && (!idle(owner) || !idle(other)))) continue;
+        (owner === item ? group : blockers).push(...placementBodies(other));
+      }
       const last = home && layer.toGlobal(home);
-      const clear = findRestingPlacement(restingBody(item, body, contact), blockers, limits, 3 * scaleY,
+      const clear = findRestingPlacement(group.length ? group : [contact], blockers, limits, 3 * scaleY,
         last && {x: last.x - origin.x, y: last.y - origin.y});
       if (clear) {
         if (feedback && Math.hypot(clear.x - shift.x, clear.y - shift.y) > 2 * scaleY) {
@@ -467,6 +469,14 @@ function enforceBenchBounds(main, constrainAtRest = true) {
   }
   if (usePlacement) constrainDrop = constrain;
   scan();
+  if (usePlacement && tidyLooseTools) {
+    for (const item of main.viewStack.eqChildren) {
+      if (["HotTowel", "LabSpoon", "PaperChannel", "Match", "GlassSheet", "WoodenStick"].includes(item.name) &&
+          usesTabletop(item, layer) && idle(item)) {
+        constrain(item, {separate: true});
+      }
+    }
+  }
   const timer = setInterval(scan, 100);
   return () => {
     active = false;

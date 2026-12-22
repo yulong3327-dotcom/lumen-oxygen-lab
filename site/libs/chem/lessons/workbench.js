@@ -1,5 +1,5 @@
-import * as bench from "./oxygen/nb.js?v=guided-layout-32";
-import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-32";
+import * as bench from "./oxygen/nb.js?v=guided-layout-36";
+import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-36";
 import {setupEquipmentTouch} from "./oxygen/equipment-touch.js";
 
 const options = new URLSearchParams(location.search);
@@ -203,51 +203,62 @@ function renderReport() {
     <button id="save-report" class="secondary">保存实验报告</button><button id="repeat-run" class="primary">再做一轮</button></div>`;
 }
 
-function stopObservingScene() {
+function stopSceneGuide() {
   delete document.body.dataset.oxygenGuidance;
-  unsubscribeFromScene?.();
-  unsubscribeFromScene = undefined;
   guide?.stop();
   guide = undefined;
 }
 
-function startObservingScene(undo, {handoff = false, resume = undo?.resume} = {}) {
+function stopObservingScene() {
+  stopSceneGuide();
+  unsubscribeFromScene?.();
+  unsubscribeFromScene = undefined;
+}
+
+function startSceneGuide() {
   const retry = phase === "retry";
   if (mode === "guided" || retry) {
     if (isOxygen) document.body.dataset.oxygenGuidance = "";
     guide = lesson.startGuide({
-      scene: handoff || (isOxygen && activeScene === "display" && mode === "guided") ? "prepared" : activeScene,
+      scene: isOxygen && activeScene === "display" && !retry ? "prepared" : activeScene,
       evidence: id => (retry ? correctionEvidence : firstAttemptEvidence).get(id),
       independent: isOxygen && mode === "guided" && !retry,
-      showImmediately: Boolean(undo) || handoff,
       paused: () => Boolean(operationWarning),
       revealBench() {
         setDrawerOpen("task", false);
         setDrawerOpen("equipment", false);
       },
     });
+    guide?.observe(latestSample);
   }
+}
+
+function startObservingScene(undo) {
+  const retry = phase === "retry";
+  startSceneGuide();
   unsubscribeFromScene = lesson.observeRun(recordEvidence, sample => {
     latestSample = sample;
     guide?.observe(sample);
   }, {
     mode: !retry && mode === "free" ? "free" : "guided",
-    correctMistakes: isOxygen && mode === "guided" && !retry,
+    currentMode: isOxygen && !retry ? () => mode : undefined,
+    preheatActivity: isOxygen ? (held, pointerId) => guide?.nativeActivity(held, pointerId) : undefined,
     paused: () => Boolean(operationWarning),
     stepId: retry ? reviewQueue[0]?.step.id : undefined,
-    resume,
+    resume: undo?.resume,
   });
 }
 
-function continueWithGuide() {
-  const resume = {completed: [...firstAttemptEvidence.keys()], sample: latestSample};
-  stopObservingScene();
-  mode = "guided";
+function switchModeInPlace(next) {
+  // Keep the observer as well as the apparatus. Pending gas and heat
+  // measurements, including a preheat gesture in progress, belong to this run.
+  stopSceneGuide();
+  mode = next;
   lastActionCheckpoint = null;
   operationWarning = null;
   warning.hidden = true;
   render();
-  startObservingScene(undefined, {handoff: true, resume});
+  startSceneGuide();
 }
 
 async function loadScene(nextScene = activeScene, undo) {
@@ -441,8 +452,8 @@ panel.addEventListener("click", event => {
 document.querySelector(".mode-picker").addEventListener("click", async event => {
   const next = event.target.closest("[data-mode]")?.dataset.mode;
   if (!next || next === mode || loadingScene) return;
-  if (isOxygen && phase === "work" && !sceneError && mode === "free" && next === "guided") {
-    continueWithGuide();
+  if (isOxygen && phase === "work" && !sceneError) {
+    switchModeInPlace(next);
     return;
   }
   if (phase === "report" || await confirmAction("切换实验模式", "切换后将开始一轮新的实验。", "切换")) startRun(next);
