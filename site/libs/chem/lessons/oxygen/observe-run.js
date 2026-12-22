@@ -1,7 +1,7 @@
-import {flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-29";
-import {steps} from "./steps.js?v=guided-layout-29";
+import {flameBelow, heatingPoints, runtime} from "./nb.js?v=guided-layout-30";
+import {steps} from "./steps.js?v=guided-layout-30";
 
-export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resume} = {}) {
+export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resume, correctMistakes, paused} = {}) {
   const oxygenRich = .65;
   const purgeDuration = 900;
   const waterAtBottleMouth = 2;
@@ -28,13 +28,14 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
   let previousClamp = null;
   let previousVessel = null;
   let previousWet = false;
+  let previousSetup;
   let observed = false;
   let swing = null;
   let returning = null;
 
   function report(id, result, details = {}) {
     if (stepId && id !== stepId) return;
-    if (result === "error" && mode !== "free") return;
+    if (result === "error" && mode !== "free" && !correctMistakes) return;
     if (result === "pass" && completed.has(id)) return;
     const next = steps.find(step => !completed.has(step.id))?.id;
     if (result === "pass" && mode === "guided" && !stepId && id !== next) return;
@@ -141,7 +142,7 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
 
   function read() {
     const main = runtime()?.main;
-    if (!main || main.isRestoring) return;
+    if (!main || main.isRestoring || paused?.()) return;
     const objects = main.viewStack.eqChildren;
     const bottles = objects.filter(isBottle);
     const outlets = objects.filter(item => item.name === "GasTailGlassCatheter" || item.name === "GasTailGlassCatheter120");
@@ -171,6 +172,11 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
         withdrawnWhileBurning = true;
       }
       if (resume.sample.preheated) warm.forEach(burner => preheatedBurners.add(burner));
+      if (resume.sample.preheatLeft || resume.sample.preheatRight) {
+        warm.forEach(burner => preheatSides.set(burner, {
+          left: Boolean(resume.sample.preheatLeft), right: Boolean(resume.sample.preheatRight),
+        }));
+      }
       if (resume.sample.heating) warm.forEach(burner => usedBurners.add(burner));
       if (resume.sample.loaded && tube) reagentAdded.add(tube);
     }
@@ -219,11 +225,30 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
     if (released && charged && placement.cotton && reagentAdded.has(tube) && !warm.length && canFinishLoading) {
       pass("load", {reagent, unit: "mol"});
     }
-    if (released && observed && placement.clamped && !previousClamp && (!charged || !placement.cotton)) {
-      error("load", "clamped-before-loading", "固定试管前，请先加入高锰酸钾并在试管口内侧放上棉花。");
+    if (released && observed && placement.clamped && !previousClamp) {
+      if (!charged || !placement.cotton) {
+        error("load", "clamped-before-loading", "固定试管前，请先加入高锰酸钾并在试管口内侧放上棉花。");
+      } else if (correctMistakes && !placement.sealed) {
+        error("secure", "clamped-before-sealing", "固定试管前，请先把带导管的胶塞塞紧试管口。");
+      }
     }
     if (released) previousClamp = placement.clamped;
     const secured = charged && placement.clamped && placement.downward && placement.cotton && placement.sealed;
+    if (released) {
+      const currentSetup = {towel: Boolean(towel), flume: Boolean(flumeOutlet), sealed: placement.sealed, secured};
+      if (correctMistakes && previousSetup) {
+        if (!completed.has("leak") && previousSetup.sealed && !currentSetup.sealed && checkedForLeaks !== outlet) {
+          error("leak", "opened-before-leak-test", "还没有完成气密性检查。试管口应先保持密封，把导管口浸入水槽再用热毛巾捂住试管。");
+        } else if (!completed.has("leak") && !previousSetup.towel && currentSetup.towel && !currentSetup.flume) {
+          error("leak", "warmed-before-immersion", "导管口还没有浸入水槽。先把导管口放入水，再用热毛巾捂住试管，才能观察气泡。");
+        } else if (!completed.has("leak") && previousSetup.flume && !currentSetup.flume && checkedForLeaks !== outlet) {
+          error("leak", "removed-before-bubbles", "还没有观察到气泡。请先完成气密性检查，再移出导管。");
+        } else if (completed.has("secure") && previousSetup.secured && !secured) {
+          error("secure", "disturbed-assembly", "试管或气路的位置发生了变化。请保持试管夹紧、管口略向下，胶塞和导管连接完好。");
+        }
+      }
+      previousSetup = currentSetup;
+    }
     if (released && secured) pass("secure", placement);
     if (!warm.length) {
       priorTemperature = temperature;
@@ -251,7 +276,8 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
         collecting = {bottle, waterAtEntry: waterRemaining,
           lastWater: waterRemaining, lastProgressAt: now,
           purged: heating && purgedOutlet === outlet && inverted && inFlume};
-        if (observed && previousVessel !== bottle && !collecting.purged) {
+        if (observed && previousVessel !== bottle && (!collecting.purged ||
+            (correctMistakes && !preheated))) {
           error("collect", "early-collection", "请把装满水的集气瓶倒置在水槽内，等加热排气后再接入导管。");
         }
       }
@@ -296,13 +322,19 @@ export function observeRun(onEvidence, onSample, {mode = "guided", stepId, resum
       const underTube = heatsReagent(burner);
       burnersSeen.set(burner, {burning: burner.isBurning, underTube});
       if (burner.isBurning && underTube) usedBurners.add(burner);
-      if (previous && underTube && burner.isBurning && !secured && (!previous.burning || !previous.underTube)) {
+      if (correctMistakes && previous && !previous.burning && burner.isBurning) {
+        if (!secured) {
+          error("secure", "heat-before-setup", "点灯前，请先装好药品和棉花，塞紧胶塞，并固定好试管。");
+        } else if (!underTube) {
+          error("heat", "ignited-before-adjusting-lift", "酒精灯的位置还没调好。点燃前先调整升降台，让外焰能对准试管里的药品。");
+        }
+      } else if (!correctMistakes && previous && underTube && burner.isBurning && !secured && (!previous.burning || !previous.underTube)) {
         error("secure", "heat-before-setup", "开始加热时装置尚未准备好。请检查药品、棉花、试管朝向和气路。");
-      } else if (previous && underTube && burner.isBurning && secured &&
+      } else if (!correctMistakes && previous && underTube && burner.isBurning && secured &&
           (!previous.burning || !previous.underTube) && !preheatedBurners.has(burner)) {
         error("heat", "skipped-preheat", "请先用外焰在试管中段预热，再移到有药品的一端集中加热。");
       }
-      if (burner.isBurning || !usedBurners.has(burner)) continue;
+      if (burner.isBurning || (!correctMistakes && !usedBurners.has(burner))) continue;
       if (wetOutlet) {
         if (previous?.burning) error("stop", "heat-first", "熄灯时导管仍在水中。收尾时应先移出导管，再熄灭酒精灯。");
       } else if (released && burner.isCovered() && ((withdrawnWhileBurning && isDry(withdrawnOutlet)) ||

@@ -1,7 +1,7 @@
-import {loadScene} from "./nb.js?v=guided-layout-29";
-import {observeRun} from "./observe-run.js?v=guided-layout-29";
-import {start as startGuide} from "./guide.js?v=guided-layout-29";
-import {steps} from "./steps.js?v=guided-layout-29";
+import {loadScene} from "./nb.js?v=guided-layout-30";
+import {observeRun} from "./observe-run.js?v=guided-layout-30";
+import {start as startGuide} from "./guide.js?v=guided-layout-30";
+import {steps} from "./steps.js?v=guided-layout-30";
 
 const transferQuestion = {
   prompt: "另一套制氧装置改用向上排空气法收集。怎样判断氧气已经收集满？",
@@ -16,7 +16,7 @@ const transferQuestion = {
 export const oxygenLesson = {
   title: "高锰酸钾制氧气",
   workTitle: "在台面完成制氧",
-  guidedText: "跟着台面上的小手，点按或拖动器材，观察实验现象。",
+  guidedText: "每项操作可以先自己试一试。停留 5 秒后，小手会提示下一步。做错时可退回操作前再试。",
   independentText: "在台面独立完成制氧和排水集气，完成后收好装置。",
   steps,
   questions: [transferQuestion],

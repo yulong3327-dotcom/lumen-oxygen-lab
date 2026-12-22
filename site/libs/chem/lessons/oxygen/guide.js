@@ -1,5 +1,5 @@
-import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge} from "./nb.js?v=guided-layout-29";
-import {render} from "./guide-ui.js?v=guided-layout-29";
+import {heatingPoints, flameGap, tubeTilt, fit, constrainGuidedDrop, touchedTabletopEdge} from "./nb.js?v=guided-layout-30";
+import {render} from "./guide-ui.js?v=guided-layout-30";
 
 const contactCues = new Set(["wrap-towel", "take-powder", "fill-paper", "add-powder", "insert-paper",
   "add-cotton", "clamp-tube", "cover-bottle", "light-stick", "move-match", "test-oxygen"]);
@@ -481,7 +481,7 @@ function viewportCue(main, cue) {
   return {...cue, from, to, focus, mirrored, destination};
 }
 
-export function start({scene, evidence, revealBench}) {
+export function start({scene, evidence, revealBench, independent = false, showImmediately = false, paused: isPaused}) {
   let sample = {};
   let lastCue;
   let settleUntil = 0;
@@ -491,6 +491,9 @@ export function start({scene, evidence, revealBench}) {
   let waitingSince;
   let waitingKey;
   let triedFit = false;
+  let cueKey;
+  let revealAt = Infinity;
+  let revealNext = showImmediately;
   const recover = document.querySelector("#recover-guided-cue");
   const isEquipmentCard = target => target.closest?.(".ChemistryContainer___3dJ2g [data-testid='item_btn']");
   const block = event => {
@@ -572,10 +575,10 @@ export function start({scene, evidence, revealBench}) {
   const down = event => {
     if (isEquipmentCard(event.target)) return block(event);
     if (event.target !== canvas()) return;
-    if (event.button !== 0 || pointers.size || !allowed(event.clientX, event.clientY)) return block(event);
+    if (event.button !== 0 || pointers.size || (!independent && !allowed(event.clientX, event.clientY))) return block(event);
     pointers.add(event.pointerId);
     const main = window.chemicalMain;
-    guidedDrag = lastCue?.kind === "drag" ? {
+    guidedDrag = lastCue?.kind === "drag" && allowed(event.clientX, event.clientY) ? {
       item: draggableEquipmentAt(main, event.clientX, event.clientY),
       startX: event.clientX,
       startY: event.clientY,
@@ -585,13 +588,13 @@ export function start({scene, evidence, revealBench}) {
       const paper = guidedDrag.item;
       if (!paperHomes.has(paper)) paperHomes.set(paper, {x: paper.x, y: paper.y});
     }
-    if (lastCue) render(wait(lastCue.id, lastCue.text));
+    if (lastCue) render(independent && performance.now() < revealAt ? null : wait(lastCue.id, lastCue.text));
   };
   const nativeDown = event => {
     if (isEquipmentCard(event.target)) return block(event);
     if (event.target !== canvas()) return;
     const point = event.changedTouches?.[0] ?? event;
-    if ((event.touches?.length ?? 1) > 1 || !allowed(point.clientX, point.clientY)) block(event);
+    if ((event.touches?.length ?? 1) > 1 || (!independent && !allowed(point.clientX, point.clientY))) block(event);
   };
   const nativeClick = event => {
     if (isEquipmentCard(event.target)) block(event);
@@ -615,17 +618,31 @@ export function start({scene, evidence, revealBench}) {
   const recoverCue = () => {
     clear();
     revealBench?.();
+    if (independent) {
+      revealAt = 0;
+      revealNext = true;
+    }
     requestAnimationFrame(fit);
     triedFit = true;
     blockedSince = performance.now();
   };
   const update = () => {
     const main = window.chemicalMain;
+    if (isPaused?.()) {
+      render(null);
+      if (recover) recover.hidden = true;
+      return;
+    }
     const paused = pointers.size || performance.now() < settleUntil || document.querySelector("#lab-dialog")?.open;
     const ready = main?.viewStack && !main.isRestoring && !paused;
     if (ready) {
       lastCue = viewportCue(main, activeCue(main, scene, sample, evidence));
       const now = performance.now();
+      if (lastCue?.id !== cueKey) {
+        cueKey = lastCue?.id;
+        revealAt = independent && !revealNext ? now + 5000 : now;
+        if (lastCue && (lastCue.kind !== "wait" || lastCue.blocked)) revealNext = false;
+      }
       if (lastCue?.id === "collecting" || lastCue?.kind !== "wait" || waitingKey !== lastCue.id) {
         waitingKey = lastCue?.id;
         waitingSince = now;
@@ -641,7 +658,8 @@ export function start({scene, evidence, revealBench}) {
         triedFit = false;
       }
       if (recover) recover.hidden = !lastCue?.blocked && now - waitingSince < 15000;
-      render(lastCue);
+      const awaitingHint = independent && lastCue && lastCue.kind !== "wait" && now < revealAt;
+      render(awaitingHint ? wait("try-first", "可以先试一试，小手稍后出现") : lastCue);
     } else if (!paused) {
       render(null);
     }

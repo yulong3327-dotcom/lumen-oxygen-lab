@@ -4,11 +4,11 @@ import {lockGlassShape} from "./rigid-glass.js?v=1";
 
 const lessonAssets = "/libs/chem/lessons/oxygen/";
 const workbenchColor = 0xcbdcf0;
-const liftSceneVersion = "?v=guided-layout-29";
+const liftSceneVersion = "?v=guided-layout-30";
 const scenePaths = Object.freeze({
   prepared: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   equipment: `${lessonAssets}scene-equipment.json${liftSceneVersion}`,
-  display: `${lessonAssets}scene-free.json?v=guided-layout-29`,
+  display: `${lessonAssets}scene-free.json?v=guided-layout-30`,
   leak: `${lessonAssets}scene-leak.json${liftSceneVersion}`,
   load: `${lessonAssets}scene-load.json${liftSceneVersion}`,
   secure: `${lessonAssets}scene-secure.json${liftSceneVersion}`,
@@ -19,7 +19,7 @@ const scenePaths = Object.freeze({
   test: `${lessonAssets}scene-test.json${liftSceneVersion}`,
 });
 const portraitWorkbench = matchMedia("(max-width: 900px) and (orientation: portrait)");
-const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-29`;
+const portraitDisplayScene = `${lessonAssets}scene-free-mobile.json?v=guided-layout-30`;
 // Default mass for one guided scoop of potassium permanganate.
 const oxygenScoopGrams = 15;
 export const flameGap = 140;
@@ -151,7 +151,7 @@ export async function loadScene(scene = "prepared", checkpoint, sceneUrl) {
   if (main.versionTxt) main.versionTxt.visible = false;
   const hasReagentBottle = data.children.some(item => item.name === "id_92");
   const hasSpoon = data.children.some(item => item.name === "LabSpoon");
-  const savedHose = !checkpoint && scene === "prepared" && !sceneUrl &&
+  const savedHose = (checkpoint || (scene === "prepared" && !sceneUrl)) &&
     data.children.find(item => item.name === "RubberCatheter");
   await waitFor(() => !main.isRestoring &&
     (!hasReagentBottle || main.medicineManager?.getMedicineData?.("KMnO4")), "NB 器材初始化超时");
@@ -193,7 +193,7 @@ export async function loadScene(scene = "prepared", checkpoint, sceneUrl) {
     stand.bringToFront = false;
     if (stand.__$conf) stand.__$conf.bringToFront = false;
 
-    if (["prepared", "equipment", "leak", "load", "secure"].includes(scene)) {
+    if (!checkpoint && ["prepared", "equipment", "leak", "load", "secure"].includes(scene)) {
       const paper = objects.find(item => item.name === "PaperChannel");
       if (paper?.parent === stand.parent) {
         const layer = stand.parent;

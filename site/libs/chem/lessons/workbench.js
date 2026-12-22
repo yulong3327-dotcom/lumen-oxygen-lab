@@ -1,5 +1,5 @@
-import * as bench from "./oxygen/nb.js?v=guided-layout-29";
-import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-29";
+import * as bench from "./oxygen/nb.js?v=guided-layout-30";
+import {oxygenLesson} from "./oxygen/lesson-profile.js?v=guided-layout-30";
 import {setupEquipmentTouch} from "./oxygen/equipment-touch.js";
 
 const options = new URLSearchParams(location.search);
@@ -24,6 +24,15 @@ warning.innerHTML = `<div role="alert"><strong></strong><p></p></div>
     <button type="button" class="primary" data-recovery="undo">撤销这次操作</button>
   </div>`;
 document.querySelector("#lumen-canvas-zone").append(warning);
+const guidedWarning = document.createElement("dialog");
+guidedWarning.className = "lumen-dialog";
+guidedWarning.id = "guided-operation-warning";
+guidedWarning.setAttribute("aria-labelledby", "guided-warning-title");
+guidedWarning.setAttribute("aria-describedby", "guided-warning-reason");
+guidedWarning.innerHTML = '<h2 id="guided-warning-title">再试一次</h2><p id="guided-warning-reason"></p>' +
+  '<div class="button-row"><button type="button" class="primary" id="guided-undo" autofocus>退回操作前</button></div>';
+document.body.append(guidedWarning);
+guidedWarning.addEventListener("cancel", event => event.preventDefault());
 
 // A mode selects the experiment rules. A phase selects the current task panel.
 let mode = "guided";
@@ -202,13 +211,16 @@ function stopObservingScene() {
   guide = undefined;
 }
 
-function startObservingScene() {
+function startObservingScene(undo) {
   const retry = phase === "retry";
   if (mode === "guided" || retry) {
     if (isOxygen) document.body.dataset.oxygenGuidance = "";
     guide = lesson.startGuide({
       scene: activeScene,
       evidence: id => (retry ? correctionEvidence : firstAttemptEvidence).get(id),
+      independent: isOxygen && mode === "guided" && !retry,
+      showImmediately: Boolean(undo),
+      paused: () => Boolean(operationWarning),
       revealBench() {
         setDrawerOpen("task", false);
         setDrawerOpen("equipment", false);
@@ -221,6 +233,8 @@ function startObservingScene() {
     guide?.observe(sample);
   }, {
     mode: !retry && mode === "free" ? "free" : "guided",
+    correctMistakes: isOxygen && mode === "guided" && !retry,
+    paused: () => Boolean(operationWarning),
     stepId: retry ? reviewQueue[0]?.step.id : undefined,
     resume,
   });
@@ -232,6 +246,7 @@ async function loadScene(nextScene = activeScene, undo) {
   lastActionCheckpoint = undo ?? null;
   latestSample = {};
   operationWarning = null;
+  if (guidedWarning.open) guidedWarning.close();
   warning.hidden = true;
   loadingScene = true;
   sceneError = false;
@@ -256,7 +271,7 @@ async function loadScene(nextScene = activeScene, undo) {
     }
     activeScene = nextScene ?? lesson.startScene(mode);
     await lesson.load(activeScene, undo?.checkpoint);
-    if (phase === "work" || (phase === "retry" && retrySceneActive)) startObservingScene();
+    if (phase === "work" || (phase === "retry" && retrySceneActive)) startObservingScene(undo);
   } catch (error) {
     sceneError = true;
     status.querySelector("#scene-note").textContent = "实验台加载失败，点「重置」重试。";
@@ -293,7 +308,16 @@ function recordEvidence(evidence) {
   const step = lesson.steps.find(entry => entry.id === evidence.id);
   if (!step) return;
   if (phase === "work") {
-    if (evidence.result === "error" && mode === "free") {
+    if (mode === "guided" && isOxygen) {
+      if (operationWarning) return;
+      if (evidence.result === "error" && lastActionCheckpoint) {
+        operationWarning = {evidence, undo: lastActionCheckpoint};
+        guidedWarning.querySelector("#guided-warning-reason").textContent = errorText(evidence);
+        guidedWarning.showModal();
+        render();
+        return;
+      }
+    } else if (evidence.result === "error" && mode === "free") {
       errors.push(evidence);
       if (!operationWarning) {
         operationWarning = {evidence, undo: lastActionCheckpoint};
@@ -429,6 +453,12 @@ warning.addEventListener("click", event => {
     render();
   }
 });
+guidedWarning.querySelector("#guided-undo").addEventListener("click", () => {
+  const undo = operationWarning?.undo;
+  if (!undo || loadingScene) return;
+  firstAttemptEvidence = new Map(undo.evidence);
+  void loadScene(activeScene, undo);
+});
 end.addEventListener("click", async () => {
   if (await confirmAction("结束本轮实验", "结束后将查看本轮的实验记录。", "结束实验")) finishRun();
 });
@@ -443,9 +473,9 @@ compact.addEventListener("change", event => {
   requestAnimationFrame(bench.fit);
 });
 document.addEventListener("pointerdown", event => {
-  if (loadingScene || sceneError || phase !== "work" || !(event.target instanceof HTMLCanvasElement)) return;
+  if (loadingScene || sceneError || phase !== "work" || event.target !== bench.runtime()?.main.canvas) return;
   // Capture the bench and the observer state before NB handles the operation.
-  if (mode === "free" && event.isPrimary && event.button === 0 && !operationWarning) {
+  if ((mode === "free" || isOxygen) && event.isPrimary && event.button === 0 && !operationWarning) {
     const checkpoint = bench.checkpoint();
     if (checkpoint) {
       lastActionCheckpoint = {
